@@ -5,7 +5,7 @@ use crate::{fault::Result, store::fingerprint};
 use rusqlite::{params, types::ValueRef, Connection};
 
 /// Names that Windows and Cryptomator accept everywhere.
-fn clean(text: &str, longest: usize) -> String {
+pub fn clean(text: &str, longest: usize) -> String {
     let text: String = text
         .chars()
         .map(|c| {
@@ -148,8 +148,29 @@ pub fn lists(db: &Connection, copies: &[(i64, String)]) -> Result<Vec<(&'static 
             "visits.csv",
             csv(
                 db,
-                "SELECT v.date, p.name AS person, v.reason, v.note
+                "SELECT v.date, v.time, p.name AS person, v.reason, v.state, v.discussed, v.changes, v.plan,
+                   v.for_pcp, v.note
                  FROM visit v LEFT JOIN person p ON p.id = v.person_id ORDER BY v.date",
+            )?,
+        ),
+        (
+            "tests.csv",
+            csv(
+                db,
+                "SELECT v.date AS visit_date, p.name AS person, e.what, r.title AS result, r.date AS result_date,
+                   CASE e.dropped WHEN 1 THEN 'yes' ELSE '' END AS not_waited_for
+                 FROM expected e JOIN visit v ON v.id = e.visit_id LEFT JOIN person p ON p.id = v.person_id
+                   LEFT JOIN document r ON r.id = e.result_id ORDER BY v.date, e.id",
+            )?,
+        ),
+        (
+            "updates.csv",
+            csv(
+                db,
+                "SELECT m.recipient, m.practice, m.state, m.sent_on AS marked_sent_on, m.subject, m.body,
+                   (SELECT group_concat(title, '; ') FROM message_file WHERE message_id = m.id AND attached) AS attached,
+                   m.reply_on, m.reply_note, r.title AS reply
+                 FROM message m LEFT JOIN document r ON r.id = m.reply_id ORDER BY m.id",
             )?,
         ),
         (

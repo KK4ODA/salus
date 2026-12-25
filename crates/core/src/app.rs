@@ -3,12 +3,12 @@
 
 use crate::{
     backup::{self, Incoming, Scratch},
-    disclaimer, documents,
+    calendar, disclaimer, documents,
     fault::{Fault, Result},
     keys::{Key, Keyring, With},
     people, search,
     store::{self, note_event, now, set, setting, unset},
-    vault,
+    updates, vault,
 };
 use rusqlite::{params, Connection};
 use salus_link::{Answer, Ask, Found, Host, Media, Place, Task, Trouble};
@@ -27,6 +27,8 @@ use zeroize::Zeroize;
 const DATABASE: &str = "archive.db";
 const KEYS: &str = "keys.json";
 const IDLE_MINUTES: u64 = 10;
+/// Long enough to sign in to a portal.
+const CLIPBOARD_SECONDS: i64 = 300;
 
 /// What the program around this crate knows about itself.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -259,9 +261,64 @@ impl Salus {
                 let a: A = from(args)?;
                 self.with(|s| to(people::save_visit(&s.db, a.id, &a.details)?))
             }
+            "after_visit" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    #[serde(flatten)]
+                    after: people::After,
+                    /// Tests that the person adds, one on each line.
+                    #[serde(default)]
+                    tests: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    let change = s.db.transaction()?;
+                    if a.after.state == "cancelled" {
+                        updates::is_free(&change, a.id)?;
+                    }
+                    people::after_visit(&change, a.id, &a.after)?;
+                    updates::add_expected(&change, a.id, &a.tests)?;
+                    to(change.commit()?)
+                })
+            }
+            "visit_of_document" => {
+                let Id { id } = from(args)?;
+                self.with(|s| to(updates::visit_of(&mut s.db, id)?))
+            }
+            "change_expected" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    result: Option<i64>,
+                    #[serde(default)]
+                    dropped: bool,
+                }
+                let a: A = from(args)?;
+                self.with(|s| to(updates::change_expected(&s.db, a.id, a.result, a.dropped)?))
+            }
+            "pick_calendar" => self.pick_calendar(args),
+            "import_visits" => self.import_visits(args),
             "remove_visit" => {
                 let Id { id } = from(args)?;
-                self.with(|s| to(people::remove_visit(&s.db, id)?))
+                self.with(|s| {
+                    updates::is_free(&s.db, id)?;
+                    to(people::remove_visit(&s.db, id)?)
+                })
+            }
+
+            _ if name.starts_with("update") => self.update(name, args),
+            "open_portal" => {
+                let Id { id } = from(args)?;
+                let portal: String = self.with(|s| {
+                    Ok(s.db
+                        .query_row("SELECT portal FROM person WHERE id = ?1", [id], |r| {
+                            r.get(0)
+                        })?)
+                })?;
+                let address = updates::portal_address(&portal)?;
+                self.host.ask(Ask::OpenSite { address }, &[])?;
+                self.with(|s| to(note_event(&s.db, "portal_opened")?))
             }
 
             "search" => {
@@ -677,6 +734,344 @@ impl Salus {
         self.with(|s| to(people::candidates(&s.db, &text)?))
     }
 
+    fn pick_calendar(&self, args: Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct A {
+            from: String,
+        }
+        let a: A = from(args)?;
+        updates::day(&a.from)?;
+        self.with(|_| Ok(()))?;
+        let picked = files(self.host.ask(Ask::PickCalendar, &[])?.0)?;
+        let file = picked.first().ok_or(Fault::Outside(Trouble::Cancelled))?;
+        let mut text = Vec::new();
+        let mut incoming = Incoming::picked(&*self.host, file.token);
+        (&mut incoming).take(50 << 20).read_to_end(&mut text)?;
+        let text = String::from_utf8(text).map_err(|_| Fault::Invalid)?;
+        if !text.contains("BEGIN:VCALENDAR") {
+            return Err(Fault::Invalid);
+        }
+        self.with(|s| to(calendar::read(&s.db, &text, &a.from)?))
+    }
+
+    fn import_visits(&self, args: Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct One {
+            visit_id: Option<i64>,
+            calendar_id: String,
+            date: String,
+            time: String,
+            person_id: Option<i64>,
+            title: String,
+            cancelled: bool,
+        }
+        #[derive(Deserialize)]
+        struct A {
+            visits: Vec<One>,
+        }
+        let a: A = from(args)?;
+        self.with(|s| {
+            let change = s.db.transaction()?;
+            for one in &a.visits {
+                let calendar = Some(one.calendar_id.clone()).filter(|c| !c.is_empty());
+                let id = match one.visit_id {
+                    Some(id) => {
+                        // Only what the calendar knows better.
+                        let done = change.execute(
+                            "UPDATE visit SET date = ?2, time = ?3, calendar_id = ?4 WHERE id = ?1",
+                            params![id, one.date, one.time, calendar],
+                        )?;
+                        if done == 0 || !people::valid_date(&one.date) {
+                            return Err(Fault::Invalid);
+                        }
+                        id
+                    }
+                    None => people::save_visit(
+                        &change,
+                        None,
+                        &people::VisitDetails {
+                            date: one.date.clone(),
+                            time: one.time.clone(),
+                            person_id: one.person_id,
+                            reason: String::new(),
+                            // Not the reason, which a message would repeat.
+                            note: format!("From your calendar: {}", one.title),
+                            calendar_id: calendar,
+                        },
+                    )?,
+                };
+                if one.cancelled {
+                    updates::is_free(&change, id)?;
+                    change.execute("UPDATE visit SET state = 'cancelled' WHERE id = ?1", [id])?;
+                }
+            }
+            change.commit()?;
+            to(a.visits.len())
+        })
+    }
+
+    // ---------- updates for the primary care physician ----------
+
+    fn update(&self, name: &str, args: Value) -> Result<Value> {
+        /// Every answer is the whole update, so that the window never guesses.
+        fn shown(s: &Session, id: i64) -> Result<Value> {
+            to(updates::show(&s.db, id)?)
+        }
+        match name {
+            "updates" => {
+                #[derive(Deserialize)]
+                struct A {
+                    today: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    let change = s.db.transaction()?;
+                    let all = json!({
+                        "visits": updates::overview(&change, &a.today)?,
+                        "loose": updates::loose(&change)?,
+                        "history": updates::history(&change)?,
+                        "recipient": updates::recipient(&change).ok(),
+                    });
+                    change.commit()?;
+                    Ok(all)
+                })
+            }
+            "update" => {
+                let Id { id } = from(args)?;
+                self.with(|s| shown(s, id))
+            }
+            "update_start" => {
+                #[derive(Deserialize)]
+                struct A {
+                    visit: i64,
+                }
+                let A { visit } = from(args)?;
+                self.with(|s| to(updates::start(&mut s.db, visit)?))
+            }
+            "update_change" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    #[serde(flatten)]
+                    change: updates::Change,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    updates::change(&mut s.db, a.id, &a.change)?;
+                    shown(s, a.id)
+                })
+            }
+            "update_text" | "update_approve" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    subject: String,
+                    body: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    if name == "update_text" {
+                        updates::save_text(&s.db, a.id, &a.subject, &a.body)?;
+                    } else {
+                        updates::approve(&mut s.db, a.id, &a.subject, &a.body)?;
+                    }
+                    shown(s, a.id)
+                })
+            }
+            "update_recipient" => {
+                #[derive(Deserialize)]
+                struct A {
+                    print: String,
+                }
+                let A { print } = from(args)?;
+                self.with(|s| to(updates::confirm_recipient(&s.db, &print)?))
+            }
+            "update_copy" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    #[serde(default)]
+                    subject: bool,
+                }
+                let a: A = from(args)?;
+                let (text, seconds) = self.with(|s| {
+                    let text = updates::hand_over(&mut s.db, a.id, a.subject)?;
+                    Ok((
+                        text,
+                        updates::number(&s.db, "clipboard_seconds", CLIPBOARD_SECONDS)?,
+                    ))
+                })?;
+                let seconds = seconds as u32;
+                if let Err(t) = self.host.ask(Ask::Copy { seconds }, text.as_bytes()) {
+                    if !a.subject {
+                        self.with(|s| updates::not_handed(&s.db, a.id))?;
+                    }
+                    return Err(t.into());
+                }
+                self.with(|s| shown(s, a.id))
+            }
+            "update_files" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    /// JPG and PNG pictures of each page, for a portal that takes nothing else.
+                    pictures: bool,
+                }
+                let a: A = from(args)?;
+                self.make_copies(a.id, a.pictures)
+            }
+            "update_show_files" => {
+                let Id { id } = from(args)?;
+                let copies = self.with(|s| updates::copies(&s.db, id))?;
+                let folder = copies.first().and_then(|c| c.split('/').next());
+                let name = folder.ok_or(Fault::NotFound)?.to_string();
+                let place = Place::Attach;
+                to(self
+                    .host
+                    .ask(Ask::ShowFolder { place, name }, &[])
+                    .map(|_| ())?)
+            }
+            "update_remove_files" => {
+                let Id { id } = from(args)?;
+                self.remove_copies(id)?;
+                self.with(|s| shown(s, id))
+            }
+            "update_sent" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    on: String,
+                    today: String,
+                    reply_wanted: bool,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    updates::sent(&mut s.db, a.id, &a.on, &a.today, a.reply_wanted)?;
+                    shown(s, a.id)
+                })
+            }
+            "update_reply" => {
+                #[derive(Deserialize)]
+                struct A {
+                    id: i64,
+                    on: String,
+                    document: Option<i64>,
+                    note: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| {
+                    updates::reply(&mut s.db, a.id, &a.on, a.document, &a.note)?;
+                    shown(s, a.id)
+                })
+            }
+            "update_not_sent" | "update_edit" => {
+                let Id { id } = from(args)?;
+                self.with(|s| {
+                    if name == "update_edit" {
+                        updates::edit_again(&mut s.db, id)?;
+                    } else {
+                        updates::not_sent(&mut s.db, id)?;
+                    }
+                    shown(s, id)
+                })
+            }
+            "update_discard" => {
+                let Id { id } = from(args)?;
+                self.with(|s| to(updates::discard(&s.db, id)?))
+            }
+            _ => Err(Fault::Invalid),
+        }
+    }
+
+    /// Puts readable copies of the approved attachments into the chosen folder.
+    fn make_copies(&self, id: i64, pictures: bool) -> Result<Value> {
+        let _job = self.one_job()?;
+        let wanted = self.with(|s| updates::attachments(&s.db, id))?;
+        if wanted.is_empty() {
+            return Err(Fault::Empty);
+        }
+        // An earlier set could otherwise be attached by mistake.
+        self.remove_copies(id)?;
+        let folder = format!("Salus attachments {}", now().replace(':', ""));
+        let save = |name: String, content: &[u8]| -> Result<()> {
+            let name = format!("{folder}/{name}");
+            // Noted first, so that no copy is left behind unnoticed.
+            self.with(|s| updates::add_copy(&s.db, id, &name))?;
+            self.copy_out(Place::Attach, &name, content)
+        };
+        let mut left = Vec::new();
+        for (i, document) in wanted.into_iter().enumerate() {
+            let (original, title) = self.with(|s| {
+                let title: String = s.db.query_row(
+                    "SELECT title FROM document WHERE id = ?1",
+                    [document],
+                    |r| r.get(0),
+                )?;
+                Ok((documents::original(&s.db, document)?, title))
+            })?;
+            let name = format!("{} {}", i + 1, vault::clean(&title, 80));
+            let media = match original.media.as_str() {
+                "application/pdf" => Some(Media::Pdf),
+                "image/jpeg" | "image/png" => None,
+                m if m.starts_with("image/") => Some(Media::Image),
+                _ if pictures => {
+                    left.push(title);
+                    continue;
+                }
+                _ => None,
+            };
+            let Some(media) = media.filter(|_| pictures) else {
+                let ending = match original.name.rsplit_once('.') {
+                    Some((_, e)) => format!(".{}", vault::clean(e, 8).to_lowercase()),
+                    None => String::new(),
+                };
+                save(format!("{name}{ending}"), &original.content)?;
+                continue;
+            };
+            let mut number = 0;
+            loop {
+                let task = Task::Page {
+                    number,
+                    width: 1700,
+                };
+                let (answer, picture) = self
+                    .host
+                    .ask(Ask::Look { media, task }, &original.content)?;
+                let Answer::Picture { pages } = answer else {
+                    return Err(Fault::Outside(Trouble::Failed));
+                };
+                let page = if pages > 1 {
+                    format!(", page {}", number + 1)
+                } else {
+                    String::new()
+                };
+                save(format!("{name}{page}.png"), &picture)?;
+                number += 1;
+                if number >= pages {
+                    break;
+                }
+            }
+        }
+        self.with(|s| note_event(&s.db, "attachments_saved"))?;
+        Ok(json!({ "left": left }))
+    }
+
+    fn remove_copies(&self, id: i64) -> Result<()> {
+        let place = Place::Attach;
+        for name in self.with(|s| updates::copies(&s.db, id))? {
+            let ask = Ask::Remove {
+                place,
+                name: name.clone(),
+            };
+            match self.host.ask(ask, &[]) {
+                Ok(_) | Err(Trouble::Missing) => {}
+                Err(t) => return Err(t.into()),
+            }
+            self.with(|s| updates::forget_copy(&s.db, id, &name))?;
+        }
+        Ok(())
+    }
+
     fn import_people(&self, args: Value) -> Result<Value> {
         #[derive(Deserialize)]
         struct One {
@@ -1008,6 +1403,24 @@ impl Salus {
             "idle_minutes" => a.value.parse::<u64>().is_ok_and(|m| (1..=120).contains(&m)),
             "hide_window" => ["yes", "no"].contains(&a.value.as_str()),
             "theme" => ["system", "light", "dark"].contains(&a.value.as_str()),
+            "update_style" => updates::STYLES.contains(&a.value.as_str()) && a.value != "results",
+            "update_wait_days" => a.value.parse::<u64>().is_ok_and(|d| d <= 60),
+            "update_from" => people::valid_date(&a.value),
+            // 0 when the portal's limit is not known.
+            "update_limit" => a.value.parse::<u64>().is_ok_and(|n| n <= 100_000),
+            "clipboard_seconds" => a
+                .value
+                .parse::<u64>()
+                .is_ok_and(|n| (30..=1800).contains(&n)),
+            "your_name" => a.value.chars().count() <= 100 && !a.value.contains('\n'),
+            "update_template" if a.value.trim().is_empty() => {
+                return self.with(|s| {
+                    unset(&s.db, "update_template")?;
+                    settings(&s.db)
+                });
+            }
+            "update_template" if !updates::is_template(&a.value) => return Err(Fault::Template),
+            "update_template" => true,
             _ => false,
         };
         if !fine {
@@ -1029,6 +1442,13 @@ fn settings(db: &Connection) -> Result<Value> {
         // Keeps Salus out of screenshots, screen sharing and Windows Recall.
         "hide_window": or("hide_window", "yes")? == "yes",
         "theme": or("theme", "system")?,
+        "update_style": or("update_style", "standard")?,
+        "update_wait_days": updates::number(db, "update_wait_days", 7)?,
+        "update_from": or("update_from", "")?,
+        "update_limit": updates::number(db, "update_limit", 0)?,
+        "clipboard_seconds": updates::number(db, "clipboard_seconds", CLIPBOARD_SECONDS)?,
+        "your_name": or("your_name", "")?,
+        "update_template": or("update_template", updates::STANDARD)?,
     }))
 }
 
@@ -1057,6 +1477,7 @@ fn report(db: &Connection, about: &About) -> Result<String> {
         ("Documents", "document"),
         ("People", "person"),
         ("Visits", "visit"),
+        ("Updates", "message"),
         ("Backups", "backup"),
     ] {
         let count: i64 =

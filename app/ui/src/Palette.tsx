@@ -9,6 +9,7 @@ const pages: [string, Where][] = [
   ["Document library", { page: "library" }],
   ["Visits", { page: "visits" }],
   ["Care team", { page: "people" }],
+  ["Care coordination", { page: "updates" }],
   ["Backup and archive", { page: "archive" }],
   ["Privacy and security", { page: "privacy" }],
 ];

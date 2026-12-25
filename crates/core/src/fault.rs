@@ -23,6 +23,20 @@ pub enum Fault {
     Database,
     DatabaseDamaged,
     BackupDamaged,
+    /// Nobody is set as the primary care physician.
+    NoPcp,
+    /// The person has not confirmed who gets their updates.
+    RecipientFirst,
+    /// An update for this visit is not finished yet.
+    Unfinished,
+    /// The update is not at the step where this is possible.
+    WrongStep,
+    /// The update no longer matches the archive.
+    Stale,
+    /// The entry of the care team has no web address for the portal.
+    NoAddress,
+    /// The person's own template lacks something.
+    Template,
 }
 
 pub type Result<T, E = Fault> = std::result::Result<T, E>;
@@ -47,6 +61,13 @@ impl Serialize for Fault {
             Fault::Database => "database",
             Fault::DatabaseDamaged => "database_damaged",
             Fault::BackupDamaged => "backup_damaged",
+            Fault::NoPcp => "no_pcp",
+            Fault::RecipientFirst => "recipient_first",
+            Fault::Unfinished => "unfinished",
+            Fault::WrongStep => "wrong_step",
+            Fault::Stale => "stale",
+            Fault::NoAddress => "no_address",
+            Fault::Template => "template",
         };
         to.serialize_str(code)
     }

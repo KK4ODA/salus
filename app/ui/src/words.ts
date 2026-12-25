@@ -1,4 +1,4 @@
-import { Fault } from "./api";
+import { Fault, type Style, type UpdateStage } from "./api";
 
 const faults: Record<string, string> = {
   locked: "Salus is locked.",
@@ -12,6 +12,13 @@ const faults: Record<string, string> = {
   newer: "A newer version of Salus wrote this. Update Salus first.",
   zipped: "This is a ZIP file. Extract it, then import the files inside.",
   empty: "This is empty.",
+  no_pcp: "Set your primary care physician in the care team first.",
+  recipient_first: "Look at the recipient first, and confirm that it is right.",
+  unfinished: "This visit is part of an update that is not finished. Finish or discard it first.",
+  wrong_step: "That is not possible at this step.",
+  stale: "The records, files or recipient have changed since then. Go back to the draft and look again.",
+  no_address: "The care team entry has no web address for the portal. Add one that starts with https://.",
+  template: "Salus cannot fill this template. Keep {each visit} and {end}, and use only the names listed.",
   database: "The archive did not accept that. Try again.",
   database_damaged: "The archive on this PC is damaged. Restore your last backup.",
   backup_damaged: "This file is not a complete Salus backup.",
@@ -80,6 +87,8 @@ export const events: Record<string, string> = {
   backup_failed: "Backup failed",
   vault_filled: "Vault copy updated",
   vault_failed: "Vault copy failed",
+  portal_opened: "Patient portal opened in your browser",
+  attachments_saved: "Files to attach saved outside Salus, not encrypted",
   exported: "Everything exported, not encrypted",
   original_saved: "A document saved outside Salus, not encrypted",
 };
@@ -89,6 +98,17 @@ const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function day(iso: string | null | undefined): string {
   const [y, m, d] = (iso ?? "").split("-").map(Number);
   return y && m && d ? `${d} ${months[m - 1]} ${y}` : "No date";
+}
+
+/** Today where this PC is, as `2026-11-19`. */
+export function today(back = 0): string {
+  const t = new Date();
+  t.setDate(t.getDate() - back);
+  return localDay(t);
+}
+export function localDay(t: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`;
 }
 
 /** A moment, in the time zone of this PC. */
@@ -112,3 +132,50 @@ export function size(bytes: number): string {
 }
 
 export const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
+
+export const stages: Record<UpdateStage, ["good" | "look" | "plain", string]> = {
+  confirm: ["look", "Did it happen?"],
+  documents: ["plain", "Waits for the summary"],
+  ready: ["look", "Ready to prepare"],
+  draft: ["look", "Draft"],
+  approved: ["look", "Approved, not sent"],
+  handed: ["look", "Copied. Did you send it?"],
+  news: ["look", "New information"],
+  reply: ["plain", "Waits for a reply"],
+  results: ["plain", "Waits for results"],
+  done: ["plain", "Nothing open"],
+  upcoming: ["plain", "Not yet"],
+  unclear: ["look", "No person set"],
+  earlier: ["plain", "Before your start date"],
+  excluded: ["plain", "No update needed"],
+  cancelled: ["plain", "Did not happen"],
+};
+
+export const styles: [Style, string][] = [
+  ["brief", "Brief"],
+  ["standard", "Standard"],
+  ["detailed", "Detailed, with sources"],
+  ["results", "Results only"],
+  ["own", "Your own template"],
+];
+
+export const parts: Record<string, string> = {
+  reason: "Reason",
+  findings: "Findings and assessment",
+  changes: "Changes in treatment",
+  tests: "Tests ordered",
+  results: "Results",
+  plan: "Follow-up plan",
+  for_pcp: "For your doctor's attention",
+  missing: "Said by Salus",
+};
+
+export const updateEvents: Record<string, string> = {
+  drafted: "Draft made",
+  approved: "Approved by you",
+  edited: "Approval taken back",
+  copied: "Copied for the portal",
+  sent: "Marked sent by you",
+  not_sent: "Marked not sent",
+  replied: "Reply noted",
+};

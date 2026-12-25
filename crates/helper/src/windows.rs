@@ -1,5 +1,6 @@
 //! Runs the window in its container and gives it the Windows parts of a desk.
 
+mod clipboard;
 mod dialogs;
 mod session;
 mod vault;
@@ -13,6 +14,19 @@ use std::{
     time::Duration,
 };
 use vault::OpenVault;
+use windows::{
+    core::{w, HSTRING, PCWSTR},
+    Win32::{
+        System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+        UI::{
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_YESNO,
+                SW_SHOWNORMAL,
+            },
+        },
+    },
+};
 
 /// The archive lies in the folder that Windows makes for this name, so it must
 /// never change.
@@ -70,6 +84,59 @@ impl Desk for Arc<WindowsDesk> {
         let open = self.vault.lock().unwrap_or_else(|e| e.into_inner()).take();
         open.map_or(Ok(()), OpenVault::lock)
     }
+
+    fn copy(&self, text: &str, seconds: u32) -> Result<(), Trouble> {
+        clipboard::copy(text, seconds)
+    }
+
+    fn show_folder(&self, folder: &Path) -> Result<(), Trouble> {
+        open(folder.as_os_str())
+    }
+
+    fn may_open(&self, address: &str) -> bool {
+        let text = format!(
+            "Salus asks Windows to open this page in your browser:\n\n{address}\n\n\
+             Is this the right address? Salus remembers a Yes. It sends nothing along."
+        );
+        let owner = self.window.get().and_then(|w| dialogs::window_of(*w));
+        let answer = unsafe {
+            MessageBoxW(
+                owner,
+                PCWSTR(wide(&text).as_ptr()),
+                w!("Open the patient portal"),
+                MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+            )
+        };
+        answer == IDYES
+    }
+
+    fn open_site(&self, address: &str) -> Result<(), Trouble> {
+        open(address.as_ref())
+    }
+}
+
+/// Opens a folder or an https address, both checked by the broker, the way a
+/// double click would.
+fn open(what: &std::ffi::OsStr) -> Result<(), Trouble> {
+    let result = unsafe {
+        // The shell needs this on a thread of its own.
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let result = ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(HSTRING::from(what).as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
+        CoUninitialize();
+        result
+    };
+    if result.0 as usize > 32 {
+        Ok(())
+    } else {
+        Err(Trouble::Failed)
+    }
 }
 
 /// Starts `program` as the window and answers it until it ends.
@@ -97,6 +164,7 @@ pub fn run(program: &Path) -> Result<(), String> {
     salus_link::serve(from, to, host, events);
     // Whatever happened to the window, the vault does not stay open.
     let _ = desk.lock_vault();
+    clipboard::clear();
     Ok(())
 }
 
@@ -129,5 +197,6 @@ fn title(place: Place) -> &'static str {
         Place::Vault => "Choose the Cryptomator vault's folder",
         Place::VaultProgram => "Choose cryptomator-cli.exe",
         Place::Export => "Choose where to export everything",
+        Place::Attach => "Choose a folder for files to attach",
     }
 }

@@ -6,6 +6,7 @@ use crate::{
     people,
     store::{fingerprint, now},
     text::{print_of_words, recognize, Content},
+    updates,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use salus_link::{Answer, Ask, Host, Media, Task, Trouble};
@@ -300,6 +301,7 @@ pub fn change(db: &mut Connection, id: i64, field: Field, value: &str) -> Result
         }
     }
     index_details(&change, id)?;
+    updates::expect(&change, id)?;
     change.commit()?;
     Ok(())
 }
@@ -313,6 +315,7 @@ pub fn file(db: &mut Connection, ids: &[i64]) -> Result<usize> {
             "UPDATE document SET filed_at = ?1 WHERE id = ?2 AND filed_at IS NULL",
             params![now(), id],
         )?;
+        updates::expect(&change, *id)?;
     }
     change.commit()?;
     Ok(count)
@@ -321,8 +324,16 @@ pub fn file(db: &mut Connection, ids: &[i64]) -> Result<usize> {
 pub fn unfile(db: &Connection, id: i64) -> Result<()> {
     match db.execute("UPDATE document SET filed_at = NULL WHERE id = ?1", [id])? {
         0 => Err(Fault::NotFound),
-        _ => Ok(()),
+        _ => updates::expect(db, id),
     }
+}
+
+/// The words of each page.
+pub fn text(db: &Connection, id: i64) -> Result<Vec<String>> {
+    let mut query =
+        db.prepare("SELECT text FROM words WHERE document_id = ?1 AND page > 0 ORDER BY page")?;
+    let rows = query.query_map([id], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Removes the original and everything read from it. The copy in the vault goes
@@ -452,11 +463,7 @@ pub fn one(db: &Connection, id: i64) -> Result<Whole> {
             })
         })?
         .collect::<Result<_, _>>()?;
-    let mut query =
-        db.prepare("SELECT text FROM words WHERE document_id = ?1 AND page > 0 ORDER BY page")?;
-    whole.text = query
-        .query_map([id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
+    whole.text = text(db, id)?;
     Ok(whole)
 }
 

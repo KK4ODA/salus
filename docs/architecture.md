@@ -33,6 +33,15 @@ A backup is a copy of the encrypted database behind a short header with the wrap
 4. Fixed rules propose a title, date, kind and person. If two dates compete, they propose none.
 5. The document waits in the inbox until you file it.
 
+## An update for the primary care physician
+
+`crates/core/src/updates.rs` finds what there is to tell, and `updates/step.rs` holds the way of one message: *draft*, *approved*, *handed* (copied, and nobody knows yet whether it was sent), *sent* (the person said so).
+
+- Statements are copied from passages under known headings and from rows of laboratory reports with a value, a unit and a reference range (`extract.rs`). What the rules do not understand is left to the attached report.
+- An approval stores a fingerprint of the words, the recipient and the files. Copying checks it again.
+- A line that an earlier message held is not offered again. A result counts once for each report.
+- The helper writes to the clipboard, asks before it opens a web address that it does not know, and puts copies to attach into a folder of their own.
+
 ## Tests
 
 `crates/dev` runs the real core and helper on Linux, with a stand-in for the Windows dialogs and the vault. `app/ui/tests` drives the real window against it. On Windows, `tests/windows/installed.ps1` installs Salus and uses it.

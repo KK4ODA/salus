@@ -1,106 +1,15 @@
 //! The whole archive with the real reader and invented records.
 
+mod bench;
+
+use bench::{records, Bench, PASSWORD};
 use salus_core::Fault;
-use salus_dev::{make_vault, set_up, Setup, VAULT_PASSWORD};
+use salus_dev::{make_vault, set_up, VAULT_PASSWORD};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
-
-const PASSWORD: &str = "made-up password";
-
-fn records() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/synthetic")
-}
-
-struct Bench {
-    dir: TempDir,
-    on: Setup,
-    recovery: String,
-}
-
-impl Bench {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let on = set_up(&dir.path().join("salus"));
-        let password = json!({ "password": PASSWORD });
-        assert_eq!(
-            on.salus.call("create", password.clone()),
-            Err(Fault::DisclaimerFirst)
-        );
-        on.salus.call("accept_disclaimer", Value::Null).unwrap();
-        let recovery = on.salus.call("create", password).unwrap();
-        Bench {
-            dir,
-            on,
-            recovery: recovery["recovery_key"].as_str().unwrap().into(),
-        }
-    }
-
-    fn ok(&self, name: &str, args: Value) -> Value {
-        self.on
-            .salus
-            .call(name, args)
-            .unwrap_or_else(|f| panic!("{name}: {f:?}"))
-    }
-
-    fn list(&self, name: &str) -> Vec<Value> {
-        self.ok(name, Value::Null).as_array().unwrap().clone()
-    }
-
-    fn fault(&self, name: &str, args: Value) -> String {
-        let fault = self.on.salus.call(name, args).expect_err(name);
-        serde_json::to_value(fault)
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .into()
-    }
-
-    fn place(&self, place: &str, path: &Path) {
-        self.on.answers.next([path.to_path_buf()]);
-        self.ok("pick_place", json!({ "place": place }));
-    }
-
-    fn folder(&self, name: &str) -> PathBuf {
-        let folder = self.dir.path().join(name);
-        fs::create_dir_all(&folder).unwrap();
-        folder
-    }
-
-    fn import(&self, names: &[&str]) -> Vec<Value> {
-        self.on
-            .answers
-            .next(names.iter().map(|n| records().join(n)));
-        let files = self.list("pick_documents");
-        files
-            .iter()
-            .map(|f| self.ok("import", json!({ "file": f })))
-            .collect()
-    }
-
-    fn import_people(&self) {
-        self.on.answers.next([records().join("My doctors.md")]);
-        let mut found = self.list("pick_note");
-        found.retain(|p| p["unsure"] == false);
-        self.ok("import_people", json!({ "people": found }));
-    }
-
-    fn document(&self, file: &str) -> Value {
-        let mut all = self
-            .list("documents")
-            .into_iter()
-            .map(|d| self.ok("document", json!({ "id": d["id"] })));
-        all.find(|d| d["original_name"] == file)
-            .unwrap_or_else(|| panic!("{file}"))
-    }
-
-    fn search(&self, text: &str) -> Value {
-        self.ok("search", json!({ "text": text, "limit": 50 }))
-    }
-}
 
 fn files_under(folder: &Path) -> Vec<PathBuf> {
     let mut all = Vec::new();

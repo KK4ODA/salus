@@ -11,4 +11,9 @@
 | 7 | No plain folder as an alternative to the vault | It would put readable records into Dropbox |
 | 8 | A backup is one file, and counts only after it was read back | A backup nobody has opened is a hope |
 | 9 | The recovery key is written by hand and checked by typing it | A printed or saved copy stays in queues and folders |
-| 10 | No part goes online in 0.1 | A promise that is easy to test |
+| 10 | No part goes online in 0.1 and 0.2 | A promise that is easy to test |
+| 11 | The person sends each update by hand | A message to a physician cannot be taken back, and no messaging interface of FollowMyHealth was found |
+| 12 | Drafts copy words from records, by fixed rules | A wrong sentence about health in the owner's name is worse than a missing one |
+| 13 | "Copied" is a state of its own | Between copying and the person's answer, saying "sent" or "not sent" would be a guess |
+| 14 | The helper writes to the clipboard | Only there can Salus mark text to stay out of the clipboard history and off other devices |
+| 15 | Portals open in the person's own browser | Salus needs no network, and never sees the portal's password |

@@ -486,6 +486,11 @@ fn person(pages: &[String], people: &[Known]) -> Option<Read> {
     }
 }
 
+/// The person that a short text is about.
+pub fn who(text: &str, people: &[Known]) -> Option<i64> {
+    person(&[text.into()], people)?.value.parse().ok()
+}
+
 pub fn propose(pages: &[String], file: &str, people: &[Known], today: Date) -> Proposal {
     let (kind, title) = kind(pages);
     Proposal {

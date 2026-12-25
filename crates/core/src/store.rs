@@ -3,13 +3,18 @@
 use crate::{
     fault::{Fault, Result},
     keys::{hex, Key},
+    updates,
 };
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
 use std::path::Path;
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use zeroize::Zeroizing;
 
-pub const SCHEMA: i64 = 1;
+pub const SCHEMA: i64 = 2;
+
+/// What turns version 1 into 2, and so on. A new archive takes every step too, so
+/// that old and new ones cannot differ.
+const STEPS: &[&str] = &[include_str!("schema-2.sql")];
 
 pub fn now() -> String {
     let now = OffsetDateTime::now_utc();
@@ -39,8 +44,22 @@ fn connect(path: &Path, key: &Key) -> Result<Connection> {
 pub fn create(path: &Path, key: &Key) -> Result<Connection> {
     let db = connect(path, key)?;
     db.execute_batch(include_str!("schema.sql"))?;
-    db.pragma_update(None, "user_version", SCHEMA)?;
+    db.pragma_update(None, "user_version", 1)?;
+    upgrade(&db, 1)?;
     Ok(db)
+}
+
+/// All steps or none, so that a crash leaves an archive that opens.
+fn upgrade(db: &Connection, version: i64) -> Result<()> {
+    let change = db.unchecked_transaction()?;
+    for step in &STEPS[version as usize - 1..] {
+        change.execute_batch(step)?;
+    }
+    if version < 2 {
+        updates::expect_all(&change)?;
+    }
+    change.pragma_update(None, "user_version", SCHEMA)?;
+    Ok(change.commit()?)
 }
 
 pub fn open(path: &Path, key: &Key) -> Result<Connection> {
@@ -51,6 +70,10 @@ pub fn open(path: &Path, key: &Key) -> Result<Connection> {
     let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     match version {
         SCHEMA => Ok(db),
+        1..SCHEMA => {
+            upgrade(&db, version)?;
+            Ok(db)
+        }
         v if v > SCHEMA => Err(Fault::Newer),
         _ => Err(Fault::DatabaseDamaged),
     }
@@ -124,4 +147,40 @@ pub fn note_event(db: &Connection, code: &'static str) -> Result<()> {
         [],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn brings_an_archive_of_the_first_version_along() {
+        let folder = tempfile::tempdir().unwrap();
+        let (path, key) = (folder.path().join("records.db"), Zeroizing::new([7; 32]));
+        let old = connect(&path, &key).unwrap();
+        old.execute_batch(include_str!("schema.sql")).unwrap();
+        old.pragma_update(None, "user_version", 1).unwrap();
+        old.execute_batch(
+            "INSERT INTO person (id, name, organization, is_pcp, source, added_at, changed_at) VALUES (1, 'Dr. Example', 'Sample Clinic', 0, 'you', '', '');
+             INSERT INTO visit (id, date, person_id, reason, note, added_at) VALUES (1, '2026-11-19', 1, 'Check-up', 'Mine', '');",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let db = open(&path, &key).unwrap();
+            let version: i64 = db
+                .pragma_query_value(None, "user_version", |r| r.get(0))
+                .unwrap();
+            let visit = &crate::people::visits(&db).unwrap()[0];
+            assert_eq!(
+                (version, visit.reason.as_str(), visit.state.as_str()),
+                (SCHEMA, "Check-up", "")
+            );
+        }
+        let db = open(&path, &key).unwrap();
+        db.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
+        drop(db);
+        assert_eq!(open(&path, &key).err(), Some(Fault::Newer));
+    }
 }

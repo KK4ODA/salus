@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { call, type Candidate, type Details, type Line, type Person, type Visit } from "../api";
+import { call, type Candidate, type Details, type Line, type Person, type Updates, type Visit } from "../api";
 import {
   arrows,
   Confirm,
@@ -14,7 +14,7 @@ import {
   useShell,
 } from "../parts";
 import { DocumentRow } from "./Visits";
-import { day, many } from "../words";
+import { day, many, today } from "../words";
 
 const none: Details = {
   name: "",
@@ -28,8 +28,9 @@ const none: Details = {
   portal: "",
   note: "",
   is_pcp: false,
+  no_updates: false,
 };
-const labels: [Exclude<keyof Details, "is_pcp">, string][] = [
+const labels: [Exclude<keyof Details, "is_pcp" | "no_updates">, string][] = [
   ["name", "Name"],
   ["specialty", "Specialty"],
   ["organization", "Practice or hospital"],
@@ -67,6 +68,12 @@ export function PersonDialog(props: { first?: Person; onClose(): void; onSaved?(
           <input type="checkbox" checked={d.is_pcp} onChange={(e) => setD({ ...d, is_pcp: e.target.checked })} />
           My primary care physician
         </label>
+        {!d.is_pcp && (
+          <label className="tick">
+            <input type="checkbox" checked={d.no_updates} onChange={(e) => setD({ ...d, no_updates: e.target.checked })} />
+            Visits here are routine and need no update for my primary care physician
+          </label>
+        )}
         <div className="pair">
           {labels.slice(1, 8).map(([field, label]) => (
             <Input key={field} label={label} value={d[field]} onChange={(v) => setD({ ...d, [field]: v })} />
@@ -166,6 +173,7 @@ export function People({ id }: { id?: number }) {
   const people = useData<Person[]>("people");
   const documents = useData<Line[]>("documents") ?? [];
   const visits = useData<Visit[]>("visits") ?? [];
+  const updates = useData<Updates>("updates", { today: today() });
   const [chosen, setChosen] = useState(id);
   const [dialog, setDialog] = useState<"add" | "edit" | "remove">();
   const [found, setFound] = useState<Candidate[]>();
@@ -181,6 +189,7 @@ export function People({ id }: { id?: number }) {
       fail,
     );
   const own = documents.filter((d) => d.person_id === chosen);
+  const sent = updates?.history.filter((m) => m.recipient_id === chosen && m.state === "sent") ?? [];
   const seen = visits.filter((v) => v.person_id === chosen);
   return (
     <>
@@ -252,9 +261,25 @@ export function People({ id }: { id?: number }) {
                   ([field, label]) =>
                     person[field] && [<dt key={field}>{label}</dt>, <dd key={`v${field}`}>{person[field]}</dd>],
                 )}
+                {person.no_updates && !person.is_pcp && [<dt key="u">Updates</dt>, <dd key="v">Routine visits, no update needed</dd>]}
                 <dt>Added</dt>
                 <dd>{person.source === "obsidian" ? "From your Obsidian note" : "By you"}</dd>
               </dl>
+              {(person.is_pcp || sent.length > 0) && (
+                <div className="block">
+                  <h2>Updates marked sent by you</h2>
+                  {sent.map((m) => (
+                    <button className="row" key={m.id} onClick={() => go({ page: "updates", id: m.id })}>
+                      <span className="when">{day(m.sent_on)}</span>
+                      <div>
+                        <b>{m.subject}</b>
+                        {m.reply_on && <small>Reply noted {day(m.reply_on)}</small>}
+                      </div>
+                    </button>
+                  ))}
+                  {!sent.length && <p className="quiet">None yet.</p>}
+                </div>
+              )}
               <div className="block">
                 <h2>Visits</h2>
                 {seen.map((v) => (

@@ -1,5 +1,5 @@
 use crate::{
-    names::{inside, may_read, may_write},
+    names::{inside, may_read, may_write, plain_address},
     Desk, Pick,
 };
 use salus_link::{Answer, Ask, Found, Host, Place, PlaceInfo, Reply, Trouble, PIECE};
@@ -51,6 +51,8 @@ pub struct Broker<D> {
     desk: D,
     /// Remembers the chosen places. The window's container cannot write here.
     file: PathBuf,
+    /// Remembers the addresses that the person allowed.
+    sites: PathBuf,
     state: Mutex<State>,
 }
 
@@ -97,6 +99,18 @@ fn clear_unfinished(folder: &Path) {
     }
 }
 
+fn write_whole(file: &Path, value: &impl serde::Serialize) -> Result<(), Trouble> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let part = file.with_extension("part");
+    fs::write(
+        &part,
+        serde_json::to_vec_pretty(value).map_err(|_| Trouble::Failed)?,
+    )?;
+    Ok(fs::rename(part, file)?)
+}
+
 impl<D: Desk> Broker<D> {
     pub fn new(desk: D, file: PathBuf) -> Self {
         let places = fs::read(&file)
@@ -105,6 +119,7 @@ impl<D: Desk> Broker<D> {
             .unwrap_or_default();
         Broker {
             desk,
+            sites: file.with_file_name("sites.json"),
             file,
             state: Mutex::new(State {
                 places,
@@ -118,15 +133,7 @@ impl<D: Desk> Broker<D> {
     }
 
     fn remember(&self, places: &BTreeMap<Place, PathBuf>) -> Result<(), Trouble> {
-        if let Some(folder) = self.file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let part = self.file.with_extension("part");
-        fs::write(
-            &part,
-            serde_json::to_vec_pretty(places).map_err(|_| Trouble::Failed)?,
-        )?;
-        Ok(fs::rename(part, &self.file)?)
+        write_whole(&self.file, places)
     }
 
     fn pick(&self, what: Pick) -> Reply {
@@ -251,6 +258,24 @@ impl<D: Desk> Broker<D> {
         result.map(|()| (Answer::Done, vec![]))
     }
 
+    fn open_site(&self, address: &str) -> Result<(), Trouble> {
+        if !plain_address(address) {
+            return Err(Trouble::Denied);
+        }
+        let mut sites: Vec<String> = fs::read(&self.sites)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        if !sites.iter().any(|s| s == address) {
+            if !self.desk.may_open(address) {
+                return Err(Trouble::Cancelled);
+            }
+            sites.push(address.into());
+            write_whole(&self.sites, &sites)?;
+        }
+        self.desk.open_site(address)
+    }
+
     fn close_vault(&self) -> Result<(), Trouble> {
         let mut state = self.state();
         let Some(root) = state.vault.take() else {
@@ -270,6 +295,7 @@ impl<D: Desk> Host for Broker<D> {
             Ask::PickDocuments => self.pick(Pick::Documents),
             Ask::PickNote => self.pick(Pick::Note),
             Ask::PickBackup => self.pick(Pick::Backup),
+            Ask::PickCalendar => self.pick(Pick::Calendar),
             Ask::PickPlace { place } => Self::done(self.pick_place(place)),
             Ask::ForgetPlace { place } => {
                 let mut state = self.state();
@@ -385,6 +411,25 @@ impl<D: Desk> Host for Broker<D> {
                 Self::done(Ok(()))
             }
             Ask::LockVault => Self::done(self.close_vault()),
+            Ask::Copy { seconds } => {
+                let text = std::str::from_utf8(attachment).map_err(|_| Trouble::Failed)?;
+                if text.len() > 200_000 {
+                    return Err(Trouble::TooLarge);
+                }
+                Self::done(self.desk.copy(text, seconds.clamp(5, 3600)))
+            }
+            Ask::ShowFolder { place, name } => {
+                if place != Place::Attach {
+                    return Err(Trouble::Denied);
+                }
+                let folder = self.target(place, &name)?;
+                // Only a folder. Opening a file would start a program.
+                if !fs::symlink_metadata(&folder)?.is_dir() {
+                    return Err(Trouble::Denied);
+                }
+                Self::done(self.desk.show_folder(&folder))
+            }
+            Ask::OpenSite { address } => Self::done(self.open_site(&address)),
             Ask::Look { media, task } => self.desk.look(media, task, attachment),
         }
     }

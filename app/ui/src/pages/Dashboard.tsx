@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import type { Dashboard as Overview } from "../api";
+import type { Dashboard as Overview, Updates } from "../api";
 import { Heading, Tag, useData, useShell } from "../parts";
 import { DocumentRow } from "./Visits";
-import { day, many, moment } from "../words";
+import { day, many, moment, today } from "../words";
 
 const Row = ({ title, detail, tag, children }: { title: string; detail: ReactNode; tag?: ReactNode; children?: ReactNode }) => (
   <div className="row">
@@ -18,13 +18,16 @@ const Row = ({ title, detail, tag, children }: { title: string; detail: ReactNod
 export function Dashboard() {
   const { go, importFiles, importing } = useShell();
   const d = useData<Overview>("dashboard");
+  const updates = useData<Updates>("updates", { today: today() });
   if (!d) return null;
+  const at = (...stages: string[]) => (d.has_pcp && updates?.visits.filter((v) => stages.includes(v.stage))) || [];
+  const [copied, due, unsure] = [at("handed"), at("ready", "news", "draft", "approved"), at("confirm")];
   const setUp = !d.documents || !d.people || !d.has_pcp || !d.backup.chosen || !d.recovery_checked;
   const most = Math.max(1, ...d.years.map((y) => y.count));
   const backups = () => go({ page: "archive" });
   const lateBackup = d.backup.chosen && d.backup.late;
   const lateDrive = d.drive.chosen && d.drive.late;
-  const calm = !d.inbox && !lateBackup && !lateDrive && !setUp;
+  const calm = !d.inbox && !lateBackup && !lateDrive && !setUp && !copied.length && !due.length && !unsure.length;
   return (
     <div className="page">
       <Heading
@@ -44,6 +47,28 @@ export function Dashboard() {
                 <button className="main" onClick={() => go({ page: "inbox" })}>
                   Open inbox
                 </button>
+              </Row>
+            )}
+            {copied.map((v) => (
+              <Row
+                key={v.id}
+                title={`Did you send the update about the visit to ${v.person ?? "a specialist"}?`}
+                detail="You copied it for the portal. Salus cannot see what happened there."
+              >
+                <button onClick={() => go({ page: "updates", id: v.message_id! })}>Answer</button>
+              </Row>
+            ))}
+            {due.length > 0 && (
+              <Row
+                title={`${many(due.length, "visit")} to tell ${updates!.recipient!.name} about`}
+                detail={due.map((v) => v.specialty || v.person).join(", ")}
+              >
+                <button onClick={() => go({ page: "updates" })}>Care coordination</button>
+              </Row>
+            )}
+            {unsure.length > 0 && (
+              <Row title={`Did ${unsure.length === 1 ? "this visit" : `these ${unsure.length} visits`} happen?`} detail={unsure.map((v) => [v.person, day(v.date)].join(", ")).join("; ")}>
+                <button onClick={() => go({ page: "updates" })}>Answer</button>
               </Row>
             )}
             {!d.documents && (

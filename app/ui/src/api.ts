@@ -97,6 +97,8 @@ export interface Details {
   portal: string;
   note: string;
   is_pcp: boolean;
+  /** Visits to this person need no update. */
+  no_updates: boolean;
 }
 export interface Person extends Details {
   id: number;
@@ -121,6 +123,114 @@ export interface Visit {
   reason: string;
   note: string;
   documents: number;
+  time: string;
+  /** What the person said about it. Empty until they do. */
+  state: "" | "happened" | "cancelled";
+  tell: "" | "yes" | "no";
+  discussed: string;
+  changes: string;
+  plan: string;
+  for_pcp: string;
+}
+
+export interface Paper {
+  id: number;
+  title: string;
+  date: string;
+}
+export interface Test {
+  id: number;
+  what: string;
+  source_id: number | null;
+  page: number | null;
+  dropped: boolean;
+  result: Paper | null;
+  /** Could be the result. The person decides. */
+  maybe: Paper | null;
+}
+export type UpdateStage =
+  | "cancelled" | "draft" | "approved" | "handed" | "news" | "reply" | "results" | "done"
+  | "excluded" | "unclear" | "upcoming" | "earlier" | "confirm" | "ready" | "documents";
+export interface VisitRow extends Visit {
+  stage: UpdateStage;
+  message_id: number | null;
+  sent_on: string | null;
+  summary: boolean;
+  tests: Test[];
+}
+export interface Recipient {
+  id: number;
+  name: string;
+  practice: string;
+  portal: string;
+}
+export interface Updates {
+  visits: VisitRow[];
+  /** Filed summaries of visits that are not in the archive. */
+  loose: (Paper & { person: string })[];
+  history: {
+    id: number;
+    state: UpdateState;
+    subject: string;
+    recipient: string;
+    recipient_id: number | null;
+    sent_on: string | null;
+    reply_on: string | null;
+    visits: number[];
+  }[];
+  recipient: Recipient | null;
+}
+export type UpdateState = "draft" | "approved" | "handed" | "sent";
+export type Style = "brief" | "standard" | "detailed" | "results" | "own";
+export interface Update {
+  id: number;
+  state: UpdateState;
+  style: Style;
+  recipient: Recipient;
+  recipient_print: string;
+  recipient_confirmed: boolean;
+  subject: string;
+  body: string;
+  edited: boolean;
+  stale: boolean;
+  sent_on: string | null;
+  reply_wanted: boolean;
+  reply_on: string | null;
+  reply_id: number | null;
+  reply_note: string;
+  visits: Visit[];
+  lines: {
+    position: number;
+    visit_id: number;
+    part: string;
+    text: string;
+    origin: "document" | "you" | "salus";
+    document_id: number | null;
+    page: number | null;
+    used: boolean;
+    fits: boolean;
+    title: string | null;
+  }[];
+  files: { position: number; document_id: number | null; title: string; media: string | null; size: number | null; attached: boolean }[];
+  copies: string[];
+  said: { document_id: number; title: string; page: number; text: string }[];
+  events: [string, string][];
+}
+
+export interface CalendarEntry {
+  calendar_id: string;
+  date: string;
+  time: string;
+  /** Set instead of the date when the calendar gives world time. */
+  utc: string | null;
+  title: string;
+  place: string;
+  cancelled: boolean;
+  repeats: boolean;
+  person_id: number | null;
+  visit_id: number | null;
+  visit_date: string | null;
+  visit_time: string | null;
 }
 
 export interface Found {
@@ -137,7 +247,7 @@ export interface Found {
   visits: { id: number; title: string; detail: string }[];
 }
 
-export type Place = "import" | "backup" | "drive" | "vault" | "vault_program";
+export type Place = "import" | "backup" | "drive" | "vault" | "vault_program" | "attach";
 export interface Backup {
   at: string;
   size: number;
@@ -172,6 +282,13 @@ export interface Settings {
   idle_minutes: number;
   hide_window: boolean;
   theme: "system" | "light" | "dark";
+  update_style: Exclude<Style, "results">;
+  update_wait_days: number;
+  update_from: string;
+  update_limit: number;
+  clipboard_seconds: number;
+  your_name: string;
+  update_template: string;
 }
 export interface Privacy {
   encrypted: boolean;

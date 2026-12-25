@@ -29,6 +29,8 @@ before(async () => {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: shots ? 2 : 1, baseURL: `http://127.0.0.1:${port}` });
   page.setDefaultTimeout(8_000);
+  // The invented records are from this time.
+  await page.clock.setFixedTime(new Date("2026-12-20T10:00:00"));
   page.on("pageerror", (e) => complaints.push(e.message));
   page.on("console", (m) => m.type() === "error" && complaints.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}`);
@@ -180,6 +182,106 @@ test("shows visits and the dashboard", async () => {
   await go("Dashboard");
   await see("Recently added");
   await look("dashboard");
+});
+
+const given = async () => (await (await page.request.post("/call/test:given", { data: {} })).json()).ok;
+
+test("shows what is open with the primary care physician", async () => {
+  await go("Care coordination");
+  await see("Summaries without a visit");
+  await page.locator(".row", { hasText: "Lindqvist" }).getByRole("button", { name: "Add the visit" }).click();
+  await page.locator("tr", { hasText: "Lindqvist" }).waitFor();
+  await look("coordination");
+  await page.getByRole("button", { name: /Yes, link it/ }).click();
+  await see("Result here");
+  await answer(join(records, "../later/appointments.ics"));
+  await press("Import a calendar file");
+  await page.getByRole("dialog").getByText("1 other entry stayed out.").waitFor();
+  assert.equal(await page.getByLabel(/^Import Priya Raman, /).isChecked(), false, "a cancelled entry is not proposed");
+  await look("calendar-import");
+  await press("Import 2 visits");
+  await see("Did this visit happen?");
+  await page.locator(".row", { hasText: "Raman" }).getByRole("button", { name: "Yes" }).click();
+  await page.locator("tr", { hasText: "Raman" }).getByRole("button", { name: "Add your notes" }).click();
+  await page.getByLabel("What was discussed").fill("Asked about the slowly rising A1c.");
+  await look("after-visit");
+  await press("Save");
+  await press("All", { exact: true });
+  await see("Not yet");
+});
+
+test("drafts an update that the person changes and approves", async () => {
+  await page.locator("tr", { hasText: "Osei" }).getByRole("button", { name: "Prepare update" }).click();
+  const message = page.getByLabel("Message");
+  await message.waitFor();
+  assert.match(await message.inputValue(), /Increase atorvastatin from 10 mg to 20 mg daily[^]*LDL cholesterol, calculated: 88 mg\/dL/);
+  await look("update-review");
+  await page.getByLabel(/^Findings and assessment/).click();
+  await page.waitForFunction(() => !document.querySelector("textarea").value.includes("echocardiogram"));
+  await message.press("Control+End");
+  await message.pressSequentially("\n\nThank you.");
+  await page.getByLabel(/^Findings and assessment/).click();
+  await see("Replace your changes?");
+  await press("Cancel");
+  await press("Check before approval");
+  await see("You approve exactly this text");
+  assert.match(await page.locator(".sheet").innerText(), /Thank you\.$/);
+  const approve = page.getByRole("button", { name: "Approve message and files" });
+  assert.ok(await approve.isDisabled(), "the recipient comes first");
+  await press("This recipient is right");
+  await see("Confirmed by you");
+  await look("update-approve");
+  await approve.click();
+  await see("Send it yourself");
+});
+
+test("hands the update over and records what the person says", async () => {
+  await given();
+  const text = await page.locator(".sheet").innerText();
+  await look("update-send");
+  await press("Copy message");
+  await see("Copied");
+  await press("Open portal");
+  assert.deepEqual(await given(), [["copy", text], ["asked", "https://portal.lakeside.example"], ["site", "https://portal.lakeside.example"]]);
+  mkdirSync(join(folder, "Dropbox"));
+  await answer(join(folder, "Dropbox"));
+  await press("Save as pictures");
+  await see(/copies outside the archive/);
+  await see("This folder may be copied to a cloud service");
+  await look("update-handed");
+  await go("Dashboard");
+  await see(/Did you send the update about/);
+  await look("dashboard-updates");
+  await press("Answer");
+  await press("Remove the copies");
+  await page.getByText(/outside the archive$/).waitFor({ state: "detached" });
+  assert.equal(readdirSync(join(folder, "Dropbox")).length, 0, "no copy and no folder is left");
+  await press("I sent it");
+  await page.getByLabel("I expect a reply").check();
+  await press("Mark as sent");
+  await see("Marked sent by you, 20 Dec 2026");
+  await press("Note a reply");
+  await page.getByLabel("Your note").fill("Thanks, all noted.");
+  await press("Save");
+  await see(/Thanks, all noted/);
+  await look("update-sent");
+  await press("Done");
+  await press("Preferences");
+  await page.getByLabel("Characters the portal allows").waitFor();
+  await look("update-preferences");
+  await page.getByLabel("Characters the portal allows").fill("100");
+  await press("Save");
+  await page.locator("tr", { hasText: "Lindqvist" }).getByRole("button", { name: "Prepare update" }).click();
+  await see(/more than the 100 you set/);
+  await press("Discard");
+  await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+  await go("Visits");
+  await page.locator(".list button", { hasText: "Osei" }).last().click();
+  await see("Marked sent by you, 20 Dec 2026");
+  await look("visit-with-update");
+  await go("Care team");
+  await page.locator(".list button", { hasText: "Abara" }).click();
+  await see("Updates marked sent by you");
 });
 
 test("backs up, reopens and checks", async () => {

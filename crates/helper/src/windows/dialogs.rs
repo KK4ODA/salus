@@ -38,7 +38,7 @@ pub fn pick(what: Pick, window: Option<u32>) -> Vec<PathBuf> {
 }
 
 /// The visible window of a process.
-fn window_of(process: u32) -> Option<HWND> {
+pub fn window_of(process: u32) -> Option<HWND> {
     unsafe extern "system" fn look(window: HWND, search: LPARAM) -> BOOL {
         let search = &mut *(search.0 as *mut (u32, Option<HWND>));
         let mut owner = 0;
@@ -79,6 +79,10 @@ unsafe fn ask(what: Pick, owner: Option<HWND>) -> Result<Vec<PathBuf>> {
         Pick::Backup => (
             "Choose a Salus backup",
             &[("Salus backups", "*.salusbackup")],
+        ),
+        Pick::Calendar => (
+            "Choose a calendar file",
+            &[("Calendar files", "*.ics;*.ical")],
         ),
         Pick::Place(Place::VaultProgram) => {
             options |= FOS_FILEMUSTEXIST;
