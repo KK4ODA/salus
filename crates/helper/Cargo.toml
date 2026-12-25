@@ -1,0 +1,15 @@
+[package]
+name = "salus-helper"
+description = "Does what the Salus window may not do itself: open files, write copies, run the reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+salus-link.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

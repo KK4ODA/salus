@@ -1,0 +1,7 @@
+/target/
+node_modules/
+/app/ui/dist/
+/app/gen/
+/app/installer/
+/app/runtime/
+/tests/ui/results/

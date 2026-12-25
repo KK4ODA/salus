@@ -1,0 +1,14 @@
+SALUS ARCHIVE
+
+This folder holds the original medical documents that were filed in Salus. You can use it without Salus.
+
+Folders are sorted by year, then by practice or doctor. The six letters at the end of each file name are the start of the file's SHA-256 fingerprint, which documents.csv lists in full. The files themselves are unchanged copies of the originals.
+
+documents.csv        One line per document: file, title, kind, date, person, practice, visit, note, the name it was imported under, SHA-256 fingerprint, size in bytes, and when it was added and filed (UTC).
+care-team.csv        Doctors and practices.
+visits.csv           Visits that were entered.
+details-history.csv  Every value that a document's details ever had. "read" means that a rule in Salus read it from the document, with the page and the words. "you" means that a person entered it.
+
+Dates are written year-month-day. The lists are UTF-8 text with commas between the columns.
+
+Information read from documents may be wrong. Check anything important against the original.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ClinicalDocument xmlns="urn:hl7-org:v3">
+  <title>Clinical summary</title>
+  <component><section><title>Allergies</title><text><list><item>Penicillin: rash, reported 1998</item></list></text></section></component>
+  <component><section><title>Problems</title><text><paragraph>Essential hypertension</paragraph><paragraph>Hyperlipidemia</paragraph></text></section></component>
+</ClinicalDocument>
