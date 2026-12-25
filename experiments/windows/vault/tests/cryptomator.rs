@@ -1,0 +1,109 @@
+//! Uses the real Cryptomator program and WinFsp. Contents are made up.
+#![cfg(windows)]
+
+use salus_vault::{add, OpenVault};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+const PASSWORD: &str = "made-up-password";
+const DRIVE: &str = "X:\\";
+const WAIT: Duration = Duration::from_secs(20);
+
+fn open() -> OpenVault {
+    let path = |name| PathBuf::from(env::var(name).unwrap());
+    let began = Instant::now();
+    let vault = OpenVault::open(
+        &path("CRYPTOMATOR_CLI"),
+        &path("TEST_VAULT"),
+        PASSWORD,
+        DRIVE,
+    );
+    println!("opened in {:.1} s", began.elapsed().as_secs_f32());
+    vault.unwrap()
+}
+
+fn content(i: usize) -> Vec<u8> {
+    let mut x = i as u32 + 1;
+    (0..1_000_000 + i * 7919)
+        .map(|_| {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
+/// Returns the number of unfinished files, after removing them.
+fn check(folder: &Path, finished: usize) -> usize {
+    for i in 0..finished {
+        let read = fs::read(folder.join(format!("{i}.pdf")));
+        assert!(
+            read.is_ok_and(|b| b == content(i)),
+            "{i}.pdf is damaged or missing"
+        );
+    }
+    let parts: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "part"))
+        .collect();
+    parts.iter().for_each(|p| fs::remove_file(p).unwrap());
+    parts.len()
+}
+
+#[test]
+fn fills_locks_and_survives_crashes() {
+    let mut vault = open();
+    let folder = vault.drive().join("Medical");
+    fs::create_dir_all(&folder).unwrap();
+    (0..5).for_each(|i| add(&folder, &format!("{i}.pdf"), &content(i)).unwrap());
+    let began = Instant::now();
+    assert!(vault.lock(WAIT).unwrap(), "did not lock");
+    println!("locked in {:.1} s", began.elapsed().as_secs_f32());
+    assert!(!folder.exists());
+
+    let mut finished = 5;
+    let mut leftovers = 0;
+    for round in 0..8 {
+        let mut vault = open();
+        leftovers += check(&folder, finished);
+        let count = Arc::new(Mutex::new(finished));
+        let (shared, to) = (count.clone(), folder.clone());
+        let writer = std::thread::spawn(move || {
+            for i in finished.. {
+                if add(&to, &format!("{i}.pdf"), &content(i)).is_err() {
+                    return;
+                }
+                *shared.lock().unwrap() = i + 1;
+            }
+        });
+        std::thread::sleep(Duration::from_millis(150 + round * 97));
+        vault.kill().unwrap();
+        writer.join().unwrap();
+        finished = *count.lock().unwrap();
+        // Windows needs a moment to take the drive away.
+        let began = Instant::now();
+        while Path::new(DRIVE).exists() && began.elapsed() < WAIT {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        println!(
+            "crash {round}: drive gone after {:.1} s, {finished} files",
+            began.elapsed().as_secs_f32()
+        );
+        assert!(!Path::new(DRIVE).exists());
+    }
+
+    let mut vault = open();
+    leftovers += check(&folder, finished);
+    println!("{finished} finished files are whole, {leftovers} unfinished ones were removed");
+    let held = fs::File::open(folder.join("0.pdf")).unwrap();
+    println!(
+        "locks while another program reads a file: {}",
+        vault.lock(WAIT).unwrap()
+    );
+    drop(held);
+    let _ = vault.kill();
+}

@@ -51,3 +51,75 @@ jobs:
         run: cargo build --release -p salus-sandbox -p salus-shell --features salus-shell/probe
       - name: Try to reach the internet
         run: ./network.ps1 -Programs target/release
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: experiments/windows
+      - name: Test the disclaimer record
+        run: cargo test -p salus-shell
+      - name: Make a certificate for this run only
+        # Windows trusts it on this machine and nowhere else. A release needs a
+        # certificate from a public authority.
+        run: |
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Salus test' -CertStoreLocation Cert:\CurrentUser\My
+          Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
+          Import-Certificate "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          "TEST_CERTIFICATE=$($c.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Build and sign the installer
+        working-directory: experiments/windows/shell
+        run: |
+          $sign = (Resolve-Path ../sign.ps1).Path
+          @{ bundle = @{ windows = @{ signCommand = @{ cmd = 'pwsh'; args = @('-NoProfile', '-File', $sign, '%1') } } } } |
+            ConvertTo-Json -Depth 9 | Set-Content "$env:RUNNER_TEMP/sign.json"
+          npx --yes "@tauri-apps/cli@2" build --config "$env:RUNNER_TEMP/sign.json"
+      - name: Install, use and remove it
+        run: |
+          $setup = Get-Item target/release/bundle/nsis/*-setup.exe
+          ./installer.ps1 -Setup $setup.FullName -Pictures "$env:RUNNER_TEMP\pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-pictures
+          path: ${{ runner.temp }}/pictures
+
+  vault:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: experiments/windows
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Get Cryptomator's command line program and WinFsp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          choco install winfsp -y --no-progress | Select-Object -Last 3
+          gh release view --repo cryptomator/cli --json tagName,assets --jq '.tagName, .assets[].name'
+          gh release download --repo cryptomator/cli --pattern '*win*.zip' --dir "$env:RUNNER_TEMP/cli"
+          Expand-Archive "$env:RUNNER_TEMP/cli/*.zip" "$env:RUNNER_TEMP/cli"
+          $cli = Get-ChildItem "$env:RUNNER_TEMP/cli" -Recurse -Filter cryptomator-cli.exe | Select-Object -First 1
+          & $cli.FullName list-mounters
+          "CRYPTOMATOR_CLI=$($cli.FullName)" >> $env:GITHUB_ENV
+      - name: Make an empty vault
+        working-directory: experiments/vault
+        run: |
+          mvn -q -B dependency:copy-dependencies "-DoutputDirectory=lib"
+          javac -cp 'lib/*' -d out NewVault.java
+          java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault" made-up-password
+          "TEST_VAULT=$env:RUNNER_TEMP\vault" >> $env:GITHUB_ENV
+      - name: Open, fill, crash and lock it
+        run: cargo test -p salus-vault -- --nocapture

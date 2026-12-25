@@ -1,5 +1,5 @@
 [workspace]
-members = ["sandbox", "shell"]
+members = ["sandbox", "shell", "vault"]
 resolver = "2"
 
 [workspace.package]
