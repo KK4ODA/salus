@@ -250,7 +250,9 @@ Part 'the vault' {
     Press 'Save'
     Start-Sleep 1
     Press 'Update now'
-    Check 'filed documents are copied into the vault' (See '^11 documents in the vault$' 120)
+    Check 'filed documents are copied into the vault' ((See '^ ?in the vault$' 120) -and (Names) -contains '11 documents')
+    $kept = @(Get-ChildItem "$env:TEST_VAULT\d" -Recurse -File -Filter *.c9r | Where-Object { $_.Name -ne 'dir.c9r' -and $_.Length -gt 0 })
+    Check "the vault's folder holds $($kept.Count) encrypted files" ($kept.Count -ge 11)
     Picture 'vault'
   }
 }
@@ -292,7 +294,12 @@ $leaks = foreach ($file in Get-ChildItem $archive, "$env:LOCALAPPDATA\Salus", "$
 $leaks | Write-Host
 Check "none of $script:looked files holds readable records" (-not $leaks -and $script:looked -gt 3)
 
-$out = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $audit } -ErrorAction SilentlyContinue | ForEach-Object {
+# A connection by another program shows that the audit would have seen one by Salus.
+curl.exe -s -o NUL https://github.com
+Start-Sleep 2
+$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $audit } -ErrorAction SilentlyContinue)
+Check "the audit of $($events.Count) connections sees curl" ([bool]($events | Where-Object { $_.Message -match 'curl\.exe' }))
+$out = $events | ForEach-Object {
   $data = @{}
   ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $data[$_.Name] = $_.'#text' }
   $name = Split-Path -Leaf $data.Application
