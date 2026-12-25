@@ -1,3 +1,5 @@
 target/
 lib/
 out/
+windows/shell/installer/
+windows/shell/gen/

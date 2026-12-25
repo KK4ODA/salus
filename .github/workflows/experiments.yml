@@ -17,7 +17,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@v2
@@ -32,3 +32,22 @@ jobs:
           "PDFIUM_DLL=$env:RUNNER_TEMP\pdfium\bin\pdfium.dll" >> $env:GITHUB_ENV
       - name: Test the restricted reader
         run: cargo test -p salus-sandbox -- --nocapture --test-threads=1
+
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: experiments/windows
+      - name: Build the window with its network probe
+        env:
+          # The probe stands for a window that has been taken over, so it runs
+          # without the content policy.
+          TAURI_CONFIG: '{"app":{"security":{"csp":null}}}'
+        run: cargo build --release -p salus-sandbox -p salus-shell --features salus-shell/probe
+      - name: Try to reach the internet
+        run: ./network.ps1 -Programs target/release

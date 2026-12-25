@@ -274,7 +274,11 @@ pub fn run(spec: Spec) -> Result<Outcome> {
     let mut command = wide(command);
     let folder = wide(spec.exe.parent().unwrap_or(Path::new("C:\\")));
     let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-    let few: Vec<u16> = format!("SystemRoot={system}\0\0").encode_utf16().collect();
+    // Windows refuses to start a container without LOCALAPPDATA, and sets the real
+    // value itself. Nothing here names the user.
+    let few: Vec<u16> = format!("LOCALAPPDATA=C:\\\0SystemRoot={system}\0\0")
+        .encode_utf16()
+        .collect();
     let environment = (!spec.environment).then_some(few.as_ptr().cast::<c_void>());
 
     let job = job(&spec)?;
