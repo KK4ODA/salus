@@ -1,0 +1,26 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Invented//Calendar//EN
+BEGIN:VEVENT
+UID:osei-may@calendar.example
+DTSTART;TZID=America/New_York:20270520T094000
+SUMMARY:Cardiology\, Dr. Osei
+LOCATION:Northgate Heart Institute\, 200 Example Way
+END:VEVENT
+BEGIN:VEVENT
+UID:raman@calendar.example
+DTSTART:20261214T150000Z
+SUMMARY:Priya Raman follow-up
+END:VEVENT
+BEGIN:VEVENT
+UID:raman-old@calendar.example
+STATUS:CANCELLED
+DTSTART;VALUE=DATE:20261201
+SUMMARY:Priya Raman
+END:VEVENT
+BEGIN:VEVENT
+UID:dinner@calendar.example
+DTSTART;TZID=America/New_York:20261216T190000
+SUMMARY:Dinner with Sam
+END:VEVENT
+END:VCALENDAR

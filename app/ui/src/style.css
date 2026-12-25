@@ -187,6 +187,12 @@ input[type="checkbox"] {
   font-weight: 500;
   font-size: 13px;
 }
+.field > label > select {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 400;
+}
 .field > small {
   display: block;
   margin-top: 4px;
@@ -735,6 +741,9 @@ main:has(> .browse) > .heading {
 .block {
   margin-bottom: 32px;
 }
+.block > .heading {
+  margin-bottom: 8px;
+}
 .block > h2 {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
@@ -837,6 +846,65 @@ button.row:hover b {
   padding-left: 20px;
 }
 
+/* An update for the primary care physician */
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 0 0 20px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+  counter-reset: step;
+  color: var(--mute);
+}
+.progress li {
+  counter-increment: step;
+}
+.progress li::before {
+  content: counter(step) ". ";
+}
+.progress [aria-current] {
+  color: var(--teal);
+  font-weight: 600;
+}
+.sheet {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.letter .field textarea {
+  line-height: 1.55;
+}
+aside .tick {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+aside .block > p {
+  margin: 10px 0;
+}
+aside .facts {
+  margin: 10px 0;
+}
+.statement > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.said {
+  margin-top: 12px;
+}
+.tests > div + div {
+  margin-top: 6px;
+}
+td.next {
+  padding-right: 0;
+  text-align: right;
+}
+
+.steps .row > div:first-child > .tag {
+  margin-left: 20px;
+}
+
 /* Tables */
 .scroll {
   overflow: auto;
@@ -888,6 +956,9 @@ dialog .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 16px;
+}
+dialog .pair > .full {
+  grid-column: 1 / -1;
 }
 dialog .tick {
   margin-bottom: 14px;

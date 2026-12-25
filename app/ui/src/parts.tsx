@@ -17,7 +17,9 @@ export type Where =
   | { page: "inbox"; id?: number }
   | { page: "library"; id?: number; at?: number; find?: string; year?: string }
   | { page: "people"; id?: number }
-  | { page: "visits"; id?: number };
+  | { page: "visits"; id?: number }
+  /** With the number of an update, that update. */
+  | { page: "updates"; id?: number };
 
 interface Shell {
   go(to: Where): void;

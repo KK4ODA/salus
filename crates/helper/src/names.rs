@@ -30,6 +30,7 @@ pub fn may_write(place: Place, name: &str) -> bool {
         Place::Backup | Place::Drive => is_snapshot(name),
         Place::Vault => name.starts_with("Salus/"),
         Place::Export => name.starts_with("Salus export "),
+        Place::Attach => name.starts_with("Salus attachments "),
         Place::Import | Place::VaultProgram => false,
     }
 }
@@ -42,9 +43,52 @@ pub fn may_read(place: Place, name: &str) -> bool {
     }
 }
 
+/// Whether an address can only name a page, and carries nothing along. It has to
+/// be readable in the question that the person answers.
+pub fn plain_address(address: &str) -> bool {
+    let Some(rest) = address.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or_default();
+    address.len() <= 150
+        && host.contains('.')
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._~-".contains(&b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_carry_nothing_along() {
+        for good in [
+            "https://portal.lakeside.example",
+            "https://www.a-b.example/Login_1/x.html",
+        ] {
+            assert!(plain_address(good), "{good}");
+        }
+        let long = format!("https://a.example/{}", "x".repeat(200));
+        for bad in [
+            "http://a.example",
+            "https://a.example/?q=LDL",
+            "https://a.example/#LDL",
+            "https://you@a.example",
+            "https://a.example:99/",
+            "https://a.example/%4c",
+            "https://a.example/a b",
+            "https://localhost/",
+            "file:///c:/x",
+            "https://a.example\\x",
+            &long,
+        ] {
+            assert!(!plain_address(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn names_stay_inside() {

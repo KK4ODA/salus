@@ -25,6 +25,26 @@ An **import folder** saves the choosing: Salus takes new files from it while unl
 
 Under **Care team**, choose the one note that lists your physicians. Salus reads headings, lists and tables, then shows what it found. Nothing is added before you confirm. Salus reads only this note, and only when you choose it. It never writes to it.
 
+## Updates for your primary care physician
+
+Under **Care coordination**, Salus lists visits to everyone but your primary care physician, whom you set in the care team. A visit gets there when you add it, when you import a calendar file, or from a filed summary.
+
+1. **File the summary.** Without one, Salus waits seven days, then offers a draft that says it is incomplete. You can also add your own notes.
+2. **Review.** Salus copies statements from the filed records and never writes any of its own. The right side shows where each one comes from. Untick what you do not want to share, change the words, choose the files.
+3. **Approve.** The first time, and whenever the name, practice or portal changes, you confirm the recipient. An approval is for these exact words and files.
+4. **Send it yourself.** Copy the message, open the portal, paste, attach, check the recipient, and send.
+5. **Tell Salus.** It cannot see what happened in the portal, so it asks. Until you answer, it prepares nothing more for this visit.
+
+![A message ready for approval, with the recipient, the files and the source of each statement beside it. All records shown are invented.](pictures/update.png)
+
+When a result arrives later, link it to the test that was ordered. Salus then offers a short message with only what is new.
+
+Portals differ between practices. Two patient guides for FollowMyHealth name a limit of [1,000 characters](https://www.seamar.org/dl/fmh/FollowMyHealth%20Sending%20a%20Message_Phone.pdf) and [JPG or PNG files only](https://lalgbtcenter.org/wp-content/uploads/2023/07/Patient_Upload_Images_and_sending_to_Provider_in_FMH_Patient_Portal.pdf). See what yours allows. Under **Preferences** you can enter the limit, and *Save as pictures* makes a picture of each page.
+
+To get a calendar file, export your calendar as ICS from Outlook or Google. Salus shows entries that look like medical appointments, and adds only those you tick. The title of an entry goes into your private note.
+
+For routine visits, such as dental cleanings, tick *Visits here are routine* in the person's details.
+
 ## Backups
 
 Under **Backup and archive**, choose a folder for the daily backup. A folder in Dropbox also survives the loss of the PC. Add an external drive that you keep elsewhere.

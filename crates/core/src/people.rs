@@ -23,6 +23,7 @@ pub struct Details {
     pub portal: String,
     pub note: String,
     pub is_pcp: bool,
+    pub no_updates: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +51,7 @@ fn details(row: &Row) -> rusqlite::Result<Details> {
         portal: row.get("portal")?,
         note: row.get("note")?,
         is_pcp: row.get("is_pcp")?,
+        no_updates: row.get("no_updates")?,
     })
 }
 
@@ -100,17 +102,17 @@ pub fn save(db: &Connection, id: Option<i64>, d: &Details, source: &str) -> Resu
         ":id": id, ":name": name, ":specialty": d.specialty.trim(), ":organization": d.organization.trim(),
         ":address": d.address.trim(), ":phone": d.phone.trim(), ":fax": d.fax.trim(), ":email": d.email.trim(),
         ":website": d.website.trim(), ":portal": d.portal.trim(), ":note": d.note.trim(), ":is_pcp": d.is_pcp,
-        ":source": source, ":now": now(),
+        ":no_updates": d.no_updates, ":source": source, ":now": now(),
     };
     Ok(db.query_row(
         "INSERT INTO person (id, name, specialty, organization, address, phone, fax, email, website, portal,
-                             note, is_pcp, source, added_at, changed_at)
+                             note, is_pcp, no_updates, source, added_at, changed_at)
          VALUES (:id, :name, :specialty, :organization, :address, :phone, :fax, :email, :website, :portal,
-                 :note, :is_pcp, :source, :now, :now)
+                 :note, :is_pcp, :no_updates, :source, :now, :now)
          ON CONFLICT (id) DO UPDATE SET
            name = :name, specialty = :specialty, organization = :organization, address = :address, phone = :phone,
            fax = :fax, email = :email, website = :website, portal = :portal, note = :note, is_pcp = :is_pcp,
-           changed_at = :now
+           no_updates = :no_updates, changed_at = :now
          RETURNING id",
         values,
         |r| r.get(0),
@@ -177,6 +179,7 @@ pub fn merge(db: &Connection, id: i64, new: &Details) -> Result<i64> {
         portal: pick(&new.portal, old.portal),
         note: pick(&new.note, old.note),
         is_pcp: new.is_pcp || old.is_pcp,
+        no_updates: old.no_updates,
     };
     save(db, Some(id), &merged, "obsidian")
 }
@@ -191,22 +194,44 @@ pub struct Visit {
     pub reason: String,
     pub note: String,
     pub documents: i64,
+    pub time: String,
+    pub state: String,
+    pub tell: String,
+    pub discussed: String,
+    pub changes: String,
+    pub plan: String,
+    pub for_pcp: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct VisitDetails {
     pub date: String,
+    pub time: String,
     pub person_id: Option<i64>,
     pub reason: String,
     pub note: String,
+    pub calendar_id: Option<String>,
+}
+
+/// What the person says about a visit after it, or instead of it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct After {
+    pub state: String,
+    pub tell: String,
+    pub discussed: String,
+    pub changes: String,
+    pub plan: String,
+    pub for_pcp: String,
 }
 
 pub fn visits(db: &Connection) -> Result<Vec<Visit>> {
     let mut query = db.prepare(
         "SELECT v.id, v.date, v.person_id, p.name, p.specialty, v.reason, v.note,
-           (SELECT count(*) FROM document WHERE visit_id = v.id)
-         FROM visit v LEFT JOIN person p ON p.id = v.person_id ORDER BY v.date DESC, v.id DESC",
+           (SELECT count(*) FROM document WHERE visit_id = v.id),
+           v.time, v.state, v.tell, v.discussed, v.changes, v.plan, v.for_pcp
+         FROM visit v LEFT JOIN person p ON p.id = v.person_id ORDER BY v.date DESC, v.time DESC, v.id DESC",
     )?;
     let rows = query.query_map([], |r| {
         Ok(Visit {
@@ -218,6 +243,13 @@ pub fn visits(db: &Connection) -> Result<Vec<Visit>> {
             reason: r.get(5)?,
             note: r.get(6)?,
             documents: r.get(7)?,
+            time: r.get(8)?,
+            state: r.get(9)?,
+            tell: r.get(10)?,
+            discussed: r.get(11)?,
+            changes: r.get(12)?,
+            plan: r.get(13)?,
+            for_pcp: r.get(14)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -232,16 +264,41 @@ pub fn valid_date(text: &str) -> bool {
 }
 
 pub fn save_visit(db: &Connection, id: Option<i64>, v: &VisitDetails) -> Result<i64> {
-    if !valid_date(&v.date) {
+    if !valid_date(&v.date) || !(v.time.is_empty() || valid_time(&v.time)) {
         return Err(Fault::Invalid);
     }
     Ok(db.query_row(
-        "INSERT INTO visit (id, date, person_id, reason, note, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT (id) DO UPDATE SET date = ?2, person_id = ?3, reason = ?4, note = ?5
+        "INSERT INTO visit (id, date, person_id, reason, note, added_at, time, calendar_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (id) DO UPDATE SET date = ?2, person_id = ?3, reason = ?4, note = ?5, time = ?7
          RETURNING id",
-        params![id, v.date, v.person_id, v.reason.trim(), v.note.trim(), now()],
+        params![
+            id,
+            v.date,
+            v.person_id,
+            v.reason.trim(),
+            v.note.trim(),
+            now(),
+            v.time,
+            v.calendar_id
+        ],
         |r| r.get(0),
     )?)
+}
+
+fn valid_time(text: &str) -> bool {
+    time::Time::parse(text, time::macros::format_description!("[hour]:[minute]")).is_ok()
+}
+
+pub fn after_visit(db: &Connection, id: i64, a: &After) -> Result<()> {
+    let changed = db.execute(
+        "UPDATE visit SET state = ?2, tell = ?3, discussed = ?4, changes = ?5, plan = ?6, for_pcp = ?7 WHERE id = ?1",
+        params![id, a.state, a.tell, a.discussed.trim(), a.changes.trim(), a.plan.trim(), a.for_pcp.trim()],
+    )?;
+    match changed {
+        0 => Err(Fault::NotFound),
+        _ => Ok(()),
+    }
 }
 
 pub fn remove_visit(db: &Connection, id: i64) -> Result<()> {

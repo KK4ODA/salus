@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0, not released yet
+
+Updates for the primary care physician after a specialist visit.
+
+- Drafts from filed summaries and results, in four styles or your own template, with the source of each statement
+- Approval of exact words, files and recipient. Any change asks again
+- Copying for the portal, copies of files to attach (as they are or as pictures), and a record of what you sent
+- Tests that a visit ordered, and a follow-up message when a result arrives
+- Your own notes after a visit
+- Visits from a calendar file (ICS)
+- The database gets a new version. Salus 0.1 cannot open an archive that 0.2 has opened, so keep a backup from before
+
 ## 0.1.0, not released yet
 
 The first version: the medical archive.

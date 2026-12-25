@@ -6,9 +6,11 @@ Salus has no servers and no accounts. Its makers receive nothing.
 
 | What | Where | Readable without your password |
 |---|---|---|
-| Documents, their text and details, care team, visits, settings, vault password | One encrypted database in `AppData\Local\Packages\Salus.Archive` | No |
+| Documents, their text and details, care team, visits, updates, settings, vault password | One encrypted database in `AppData\Local\Packages\Salus.Archive` | No |
 | The encrypted archive key, and when you accepted the disclaimer | Beside it | Yes. Neither says anything about your health |
 | Which folders you chose for import, backup and vault | `AppData\Local\Salus\places.json` | Yes |
+| Which portal addresses you allowed Salus to open | `AppData\Local\Salus\sites.json` | Yes |
+| Files to attach to a message, when you ask for them | The folder you chose, until you choose *Remove the copies* | **Yes** |
 | Backups | The folder you chose | Only the date, the version and the size |
 | Copies of filed documents | Your Cryptomator vault | No, but with the vault's password |
 
@@ -17,6 +19,10 @@ Salus has no servers and no accounts. Its makers receive nothing.
 ## What it sends
 
 Nothing. This version has no part that goes online, and Windows blocks the window from trying. If your backup folder or vault lies in Dropbox, Dropbox uploads the encrypted files.
+
+Salus does not send updates to your physician. You copy the text and send it in your portal. When you choose *Open portal*, Salus gives the web address to Windows, which opens it in your browser, and asks you first. Nothing from your records is in that address.
+
+Copied text lies on the Windows clipboard, where other programs can read it. Salus clears it after five minutes, or when it closes, and marks it so that Windows keeps it out of the clipboard history and off your other devices.
 
 ## AI
 

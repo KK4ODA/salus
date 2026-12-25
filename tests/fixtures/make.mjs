@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const out = (name) => fileURLToPath(new URL(`synthetic/${name}`, import.meta.url));
+const out = (name) => fileURLToPath(new URL(name.includes("/") ? name : `synthetic/${name}`, import.meta.url));
 const style = `body{font:11pt/1.5 "Liberation Sans",Arial,sans-serif;color:#1c2428;margin:0}
 h1{font-size:17pt;margin:14pt 0 6pt}h2{font-size:12pt;margin:14pt 0 4pt}p{margin:0 0 7pt}
 .org{display:flex;justify-content:space-between;border-bottom:1.5pt solid #44606b;padding-bottom:6pt;font-size:9.5pt;color:#44606b}
@@ -55,6 +55,9 @@ ${rows(["Vaccine", "Given on", "Lot number"], [["Influenza", "10/02/2024", "EX-1
   "eob_january.pdf": `${org("Example Health Plan", "PO Box 000")}<h1>Explanation of benefits</h1><p>Member: Robin Vale</p><p>Service date: 01/14/2026</p>
 <p>Claim number: 0000-EXAMPLE</p>${rows(["Service", "Billed", "Plan paid", "You may owe"], [["Office visit", "$210.00", "$165.00", "$45.00"]])}<p>This is not a bill.</p>`,
   "scan0001.pdf": `${org("Lakeside Family Medicine", "")}<p>Robin Vale was seen on 03/04/2025 and again on 05/06/2025. Both visits were routine and no treatment was needed.</p>`,
+  "later/biopsy.pdf": `${lab}<h1>Surgical pathology report</h1>${id}
+<p>Collected: 12/02/2026<br>Reported: 12/10/2026<br>Ordering provider: Tomas Lindqvist, MD</p>
+<h2>Specimen</h2><p>Skin, left forearm, shave biopsy.</p><h2>Final diagnosis</h2><p>Benign melanocytic nevus. Margins are clear.</p>`,
 };
 
 const texts = {
@@ -112,6 +115,34 @@ Phone: 555-555-0170
 - Ask about a home blood pressure cuff
 `,
 };
+
+texts["later/appointments.ics"] = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Invented//Calendar//EN
+BEGIN:VEVENT
+UID:osei-may@calendar.example
+DTSTART;TZID=America/New_York:20270520T094000
+SUMMARY:Cardiology\\, Dr. Osei
+LOCATION:Northgate Heart Institute\\, 200 Example Way
+END:VEVENT
+BEGIN:VEVENT
+UID:raman@calendar.example
+DTSTART:20261214T150000Z
+SUMMARY:Priya Raman follow-up
+END:VEVENT
+BEGIN:VEVENT
+UID:raman-old@calendar.example
+STATUS:CANCELLED
+DTSTART;VALUE=DATE:20261201
+SUMMARY:Priya Raman
+END:VEVENT
+BEGIN:VEVENT
+UID:dinner@calendar.example
+DTSTART;TZID=America/New_York:20261216T190000
+SUMMARY:Dinner with Sam
+END:VEVENT
+END:VCALENDAR
+`.replaceAll("\n", "\r\n");
 
 const letter = `<style>body{font:20px/1.7 "Liberation Serif",serif;padding:70px 80px;background:#efece3;color:#26231d;width:760px;transform:rotate(-.7deg)}</style>
 <b>Northgate Heart Institute</b><p>14 August 2025</p><p>To whom it may concern,</p><p>Robin Vale was seen in our clinic today for palpitations. The recording over 24 hours showed no abnormal rhythm.</p><p>No follow-up is needed unless the symptoms return.</p><p>Daniel Osei, MD</p>`;

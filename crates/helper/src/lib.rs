@@ -16,6 +16,7 @@ pub enum Pick<'a> {
     Documents,
     Note,
     Backup,
+    Calendar,
     /// A folder, or the Cryptomator program.
     Place(Place),
     /// Where to save a file with this proposed name.
@@ -31,6 +32,12 @@ pub trait Desk: Send + Sync {
     /// Returns where the open vault appears.
     fn open_vault(&self, program: &Path, vault: &Path, password: &str) -> Result<PathBuf, Trouble>;
     fn lock_vault(&self) -> Result<(), Trouble>;
+    /// Keeps the text out of the clipboard's history, and clears it later.
+    fn copy(&self, text: &str, seconds: u32) -> Result<(), Trouble>;
+    fn show_folder(&self, folder: &Path) -> Result<(), Trouble>;
+    /// Asks outside the window, which could show another address than it sends.
+    fn may_open(&self, address: &str) -> bool;
+    fn open_site(&self, address: &str) -> Result<(), Trouble>;
 }
 
 /// The reader's arguments for a task.

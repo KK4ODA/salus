@@ -30,6 +30,8 @@ pub enum Place {
     VaultProgram,
     /// Receives a readable copy of everything. Not remembered.
     Export,
+    /// Receives readable copies of what the person wants to attach to a message.
+    Attach,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,6 +73,7 @@ pub enum Ask {
     PickDocuments,
     PickNote,
     PickBackup,
+    PickCalendar,
     PickPlace {
         place: Place,
     },
@@ -123,6 +126,20 @@ pub enum Ask {
         password: String,
     },
     LockVault,
+    /// Puts the attached text on the clipboard, and takes it off again.
+    Copy {
+        seconds: u32,
+    },
+    /// Shows a folder that Salus made in Explorer.
+    ShowFolder {
+        place: Place,
+        name: String,
+    },
+    /// Opens a page in the person's own browser. The helper asks them first
+    /// whenever the address is new.
+    OpenSite {
+        address: String,
+    },
     /// Has the restricted reader look at the attached document.
     Look {
         media: Media,

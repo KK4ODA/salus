@@ -32,6 +32,8 @@ fn main() {
                                 .map(|p| p.as_str().unwrap().into());
                             setup.answers.next(paths.collect::<Vec<PathBuf>>());
                             json!({ "ok": null })
+                        } else if name == "test:given" {
+                            json!({ "ok": setup.answers.given() })
                         } else {
                             match setup.salus.call(&name, args) {
                                 Ok(value) => json!({ "ok": value }),

@@ -7,6 +7,8 @@ import { Inbox } from "./pages/Inbox";
 import { Library } from "./pages/Library";
 import { People } from "./pages/People";
 import { Privacy } from "./pages/Privacy";
+import { UpdatePage } from "./pages/Update";
+import { Updates } from "./pages/Updates";
 import { Visits } from "./pages/Visits";
 import { Palette } from "./Palette";
 import { explain, many } from "./words";
@@ -14,7 +16,7 @@ import { explain, many } from "./words";
 const places: [string, [Where["page"], string][]][] = [
   ["Overview", [["dashboard", "Dashboard"], ["inbox", "Inbox"]]],
   ["Records", [["library", "Document library"], ["visits", "Visits"]]],
-  ["Healthcare", [["people", "Care team"]]],
+  ["Healthcare", [["people", "Care team"], ["updates", "Care coordination"]]],
   ["System", [["archive", "Backup and archive"], ["privacy", "Privacy and security"]]],
 ];
 const order = places.flatMap(([, all]) => all.map(([page]) => page));
@@ -183,6 +185,8 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
         return <Visits id={where.id} />;
       case "people":
         return <People id={where.id} />;
+      case "updates":
+        return where.id ? <UpdatePage key={where.id} id={where.id} /> : <Updates />;
       case "archive":
         return <Backups />;
       case "privacy":

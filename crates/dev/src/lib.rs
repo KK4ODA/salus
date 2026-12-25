@@ -18,6 +18,10 @@ pub const VAULT_PASSWORD: &str = "made-up vault password";
 #[derive(Default)]
 pub struct Answers {
     pub picks: Mutex<VecDeque<Vec<PathBuf>>>,
+    /// What the person did not allow, by address.
+    pub refused: Mutex<Vec<String>>,
+    /// What left the window, such as `copy`, `folder` or `site`, and its text.
+    pub given: Mutex<Vec<(&'static str, String)>>,
 }
 
 impl Answers {
@@ -27,6 +31,16 @@ impl Answers {
             .lock()
             .unwrap()
             .push_back(paths.into_iter().collect());
+    }
+
+    fn give(&self, what: &'static str, text: &str) -> Result<(), Trouble> {
+        self.given.lock().unwrap().push((what, text.into()));
+        Ok(())
+    }
+
+    /// Everything since the last time.
+    pub fn given(&self) -> Vec<(&'static str, String)> {
+        std::mem::take(&mut self.given.lock().unwrap())
     }
 }
 
@@ -84,6 +98,29 @@ impl Desk for Bench {
 
     fn lock_vault(&self) -> Result<(), Trouble> {
         Ok(fs::remove_file(&self.drive)?)
+    }
+
+    fn copy(&self, text: &str, _: u32) -> Result<(), Trouble> {
+        self.answers.give("copy", text)
+    }
+
+    fn show_folder(&self, folder: &Path) -> Result<(), Trouble> {
+        self.answers.give("folder", &folder.to_string_lossy())
+    }
+
+    fn may_open(&self, address: &str) -> bool {
+        let _ = self.answers.give("asked", address);
+        !self
+            .answers
+            .refused
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|a| a == address)
+    }
+
+    fn open_site(&self, address: &str) -> Result<(), Trouble> {
+        self.answers.give("site", address)
     }
 }
 

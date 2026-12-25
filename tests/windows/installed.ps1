@@ -222,6 +222,90 @@ Part 'import' {
   Check 'documents are filed' (See '^5 documents to look over$')
 }
 
+# ---------- an update for the primary care physician ----------
+Part 'an update' {
+  # Dates of this run, because Salus proposes only what is recent.
+  $yesterday = (Get-Date).AddDays(-1)
+  $date = $yesterday.ToString('MM/dd/yyyy', [cultureinfo]::InvariantCulture)
+  Set-Content "$place\visits.ics" @"
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:osei@calendar.example
+DTSTART;TZID=America/New_York:$($yesterday.ToString('yyyyMMdd'))T094000
+SUMMARY:Cardiology, Dr. Osei
+END:VEVENT
+END:VCALENDAR
+"@
+  $summary = "$place\summary.txt"
+  Set-Content $summary @"
+AFTER-VISIT SUMMARY
+Date of visit: $date
+Seen by: Daniel Osei, MD, Cardiology
+
+Medication changes
+Increase atorvastatin to 40 mg daily.
+"@
+  Set-Content "$place\values.txt" @"
+Laboratory report: potassium
+Collected: $date
+Ordering provider: Daniel Osei, MD
+Potassium 4.2 mmol/L 3.5 to 5.1
+"@
+  Press 'Care coordination'
+  Press 'Import a calendar file'
+  Answer 'Choose a calendar file' "$place\visits.ics"
+  Press 'Import 1 visit'
+  Check 'a calendar file adds a visit' (See '^Did this visit happen\?$')
+  Press 'Import'
+  Answer 'Import files into Salus' $place.FullName
+  Answer 'Import files into Salus' '"summary.txt" "values.txt"'
+  Press 'File 2 complete ones' 60
+  Press 'Care coordination'
+  Press 'Prepare update'
+  Check 'the draft holds what the summary says' ($null -ne (Find 'Changes in treatment: Increase atorvastatin to 40 mg daily.' $C::CheckBox))
+  Press 'This recipient is right'
+  Check 'the recipient is confirmed' (See '^Confirmed by you$')
+  Press 'Check before approval'
+  Picture 'update'
+  Press 'Approve message and files'
+  Press 'Copy message'
+  Check 'the message is copied' (See '^Copied$')
+  $copied = [Windows.Forms.Clipboard]::GetDataObject()
+  Check 'the clipboard holds the approved words' ("$($copied.GetData('UnicodeText'))" -match '^Hello Dr\. Abara,\r\n[\s\S]*atorvastatin to 40 mg')
+  $marks = 'ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'
+  Check 'it asks Windows to keep them out of the history and other devices' (-not ($marks | Where-Object { $_ -notin $copied.GetFormats() }))
+
+  $attach = New-Item -ItemType Directory -Force "$place\Attach"
+  Press 'Save originals'
+  Answer 'Choose a folder for files to attach' $attach.FullName
+  Check 'copies to attach are counted' (See '^2 copies outside the archive$')
+  $copies = @(Get-ChildItem $attach -Recurse -File | Get-FileHash)
+  Check 'the copies are the originals' ($copies.Count -eq 2 -and $copies.Hash -contains (Get-FileHash $summary).Hash)
+
+  $browser = { @(Get-CimInstance Win32_Process | Where-Object CommandLine -match 'portal\.lakeside\.example') }
+  $answer = {
+    param($Button)
+    Press 'Open portal'
+    $question = Find 'Open the patient portal' $C::Window -In $A::RootElement
+    if (-not $question) { Picture 'no-question'; throw 'no question about the portal' }
+    Press $Button -In $question
+    Start-Sleep 5
+  }
+  & $answer 'No'
+  Check 'a No opens nothing' ((& $browser).Count -eq 0)
+  & $answer 'Yes'
+  Check 'a Yes opens the portal in the browser' ((& $browser).Count -gt 0)
+  & $browser | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+  Press 'Remove the copies'
+  Start-Sleep 3
+  Check 'removing the copies leaves nothing' (@(Get-ChildItem $attach -Recurse).Count -eq 0)
+  Press 'I sent it'
+  Press 'Mark as sent'
+  Check 'Salus says only what it was told' (See '^Marked sent by you, ')
+  Picture 'update-sent'
+}
+
 # ---------- backup and vault ----------
 Part 'backup' {
   Press 'Backup and archive'
@@ -250,9 +334,9 @@ Part 'the vault' {
     Press 'Save'
     Start-Sleep 1
     Press 'Update now'
-    Check 'filed documents are copied into the vault' ((See '^Updated ' 120) -and (Names) -contains '11 documents')
+    Check 'filed documents are copied into the vault' ((See '^Updated ' 120) -and (Names) -contains '13 documents')
     $kept = @(Get-ChildItem "$env:TEST_VAULT\d" -Recurse -File -Filter *.c9r | Where-Object { $_.Name -ne 'dir.c9r' -and $_.Length -gt 0 })
-    Check "the vault's folder holds $($kept.Count) encrypted files" ($kept.Count -ge 11)
+    Check "the vault's folder holds $($kept.Count) encrypted files" ($kept.Count -ge 13)
     Picture 'vault'
   }
 }
@@ -279,6 +363,7 @@ Part 'locking' {
 
 # ---------- what is left on the disk ----------
 Close-Salus
+Check 'closing clears its text from the clipboard' (-not ([Windows.Forms.Clipboard]::ContainsText()))
 Check 'closing the window ends every part' (-not (Get-Process Salus, msedgewebview2, salus-reader -ErrorAction SilentlyContinue))
 Start-Sleep 3
 $words = 'atorvastatin', 'Osei', 'Raman', 'sigmoid', 'Robin Vale', 'After-visit', $password, $key

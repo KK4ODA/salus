@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { call, type Line, type Person, type Visit } from "../api";
+import { call, type Line, type Person, type Updates, type Visit } from "../api";
 import { arrows, Confirm, Dialog, DocumentState, Empty, Form, Heading, Input, useAction, useData, useShell } from "../parts";
-import { day, kindName, many } from "../words";
+import { day, kindName, many, today } from "../words";
+import { VisitUpdate } from "./Updates";
 
-type Entry = Pick<Visit, "date" | "person_id" | "reason" | "note"> & { id?: number };
+type Entry = Pick<Visit, "date" | "time" | "person_id" | "reason" | "note"> & { id?: number };
 
 export function VisitDialog(props: { first?: Partial<Entry>; onClose(): void; onSaved?(id: number): void }) {
   const { changed } = useShell();
   const people = useData<Person[]>("people") ?? [];
-  const [v, setV] = useState<Entry>({ date: "", person_id: null, reason: "", note: "", ...props.first });
+  const [v, setV] = useState<Entry>({ date: "", time: "", person_id: null, reason: "", note: "", ...props.first });
   return (
     <Dialog title={v.id ? "Edit visit" : "Add a visit"} onClose={props.onClose}>
       <Form
@@ -24,7 +25,8 @@ export function VisitDialog(props: { first?: Partial<Entry>; onClose(): void; on
       >
         <div className="pair">
           <Input label="Date" type="date" max="9999-12-31" value={v.date} onChange={(date) => setV({ ...v, date })} required autoFocus />
-          <div className="field">
+          <Input label="Time, if you know it" type="time" value={v.time} onChange={(time) => setV({ ...v, time })} />
+          <div className="field full">
             <label htmlFor="visit-person">Person</label>
             <select
               id="visit-person"
@@ -40,8 +42,8 @@ export function VisitDialog(props: { first?: Partial<Entry>; onClose(): void; on
             </select>
           </div>
         </div>
-        <Input label="Reason" value={v.reason} onChange={(reason) => setV({ ...v, reason })} />
-        <Input label="Your note" lines={5} value={v.note} onChange={(note) => setV({ ...v, note })} />
+        <Input label="Reason" value={v.reason} onChange={(reason) => setV({ ...v, reason })} hint="Updates for your primary care physician use it." />
+        <Input label="Your note" lines={4} value={v.note} onChange={(note) => setV({ ...v, note })} hint="Private. No update uses it." />
       </Form>
     </Dialog>
   );
@@ -65,6 +67,7 @@ export function Visits({ id }: { id?: number }) {
   const { changed, go } = useShell();
   const visits = useData<Visit[]>("visits");
   const documents = useData<Line[]>("documents") ?? [];
+  const updates = useData<Updates>("updates", { today: today() });
   const [chosen, setChosen] = useState(id);
   const [dialog, setDialog] = useState<"add" | "edit" | "remove">();
   const [, run] = useAction();
@@ -73,6 +76,7 @@ export function Visits({ id }: { id?: number }) {
   }, [visits, chosen]);
   if (!visits) return null;
   const visit = visits.find((v) => v.id === chosen);
+  const row = updates?.visits.find((v) => v.id === chosen);
   const own = documents.filter((d) => d.visit_id === chosen);
   const years = [...new Set(visits.map((v) => v.date.slice(0, 4)))];
   return (
@@ -109,7 +113,7 @@ export function Visits({ id }: { id?: number }) {
             <section className="whole" aria-label="Visit">
               <div className="heading">
                 <div>
-                  <h1>{day(visit.date)}</h1>
+                  <h1>{[day(visit.date), visit.time].filter(Boolean).join(", ")}</h1>
                   <p className="quiet">
                     {visit.person ? (
                       <button className="link" onClick={() => go({ page: "people", id: visit.person_id! })}>
@@ -134,6 +138,7 @@ export function Visits({ id }: { id?: number }) {
                 <dt>Your note</dt>
                 <dd>{visit.note || "None"}</dd>
               </dl>
+              {row && <VisitUpdate row={row} pcp={updates!.recipient} />}
               <div className="block">
                 <h2>Documents</h2>
                 {own.map((d) => (
