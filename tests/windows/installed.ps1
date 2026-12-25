@@ -250,7 +250,7 @@ Part 'the vault' {
     Press 'Save'
     Start-Sleep 1
     Press 'Update now'
-    Check 'filed documents are copied into the vault' ((See '^ ?in the vault$' 120) -and (Names) -contains '11 documents')
+    Check 'filed documents are copied into the vault' ((See '^Updated ' 120) -and (Names) -contains '11 documents')
     $kept = @(Get-ChildItem "$env:TEST_VAULT\d" -Recurse -File -Filter *.c9r | Where-Object { $_.Name -ne 'dir.c9r' -and $_.Length -gt 0 })
     Check "the vault's folder holds $($kept.Count) encrypted files" ($kept.Count -ge 11)
     Picture 'vault'
