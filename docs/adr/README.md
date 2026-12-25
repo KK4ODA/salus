@@ -16,4 +16,10 @@
 | 12 | Drafts copy words from records, by fixed rules | A wrong sentence about health in the owner's name is worse than a missing one |
 | 13 | "Copied" is a state of its own | Between copying and the person's answer, saying "sent" or "not sent" would be a guess |
 | 14 | The helper writes to the clipboard | Only there can Salus mark text to stay out of the clipboard history and off other devices |
-| 15 | Portals open in the person's own browser | Salus needs no network, and never sees the portal's password |
+| 15 | Portals open in the person's own browser | The window needs no network, and never sees the portal's password |
+| 16 | Garmin comes from its own Personal API and account export | The private interface of the website may stop at any time, and needs the account's password |
+| 17 | The connector is a program of its own, and gets no records | It is the only part that is online. A flaw in it must not reach the archive |
+| 18 | The key lies in Windows' Credential Manager | It must not travel with backups, and the window must not see it |
+| 19 | Places, names of sessions and account numbers are removed before storing | Salus does not need them, and they say where someone lives |
+| 20 | Daily values only in 0.3 | They answer most questions about months and years. Values by the minute need much more room and care |
+| 21 | Comparisons show means and numbers of days, and no verdict | One person's days cannot show a cause |

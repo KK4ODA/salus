@@ -16,6 +16,6 @@
   nsExec::Exec 'netsh advfirewall firewall delete rule name="Salus: no network"'
   Pop $0
   ${If} $UpdateMode <> 1
-    MessageBox MB_ICONINFORMATION "Your encrypted archive is still on this PC. Installing Salus again opens it.$\n$\nTo delete it for good, delete this folder in your user folder:$\nAppData\Local\Packages\Salus.Archive" /SD IDOK
+    MessageBox MB_ICONINFORMATION "Your encrypted archive is still on this PC. Installing Salus again opens it.$\n$\nTo delete it for good, delete this folder in your user folder:$\nAppData\Local\Packages\Salus.Archive$\n$\nIf you connected Garmin, Windows also still keeps the key. Remove $\"Salus: Garmin personal key$\" in the Credential Manager." /SD IDOK
   ${EndIf}
 !macroend

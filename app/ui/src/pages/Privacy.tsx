@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { call, type Archive, type Privacy as Facts, type Settings, type State } from "../api";
+import { call, type Archive, type Garmin, type Privacy as Facts, type Settings, type State } from "../api";
 import { Dialog, Form, Heading, Input, Tag, useAction, useData, useShell } from "../parts";
 import { DisclaimerText, NewPassword, RecoveryKey, samePassword } from "../Start";
 import { events, moment } from "../words";
@@ -18,6 +18,7 @@ export function Privacy({ state }: { state: State }) {
   const { changed, fail } = useShell();
   const p = useData<Facts>("privacy");
   const archive = useData<Archive>("archive");
+  const garmin = useData<Garmin>("garmin");
   const [dialog, setDialog] = useState<"password" | "new" | "check" | "report" | "disclaimer">();
   if (!p) return null;
   const set = (name: keyof Settings, value: string) => call("change_setting", { name, value }).then(changed, fail);
@@ -37,11 +38,17 @@ export function Privacy({ state }: { state: State }) {
           title="Cut off from the internet"
           detail={
             p.contained
-              ? "Windows keeps this window in a container without network access. This version has no part that goes online."
+              ? "Windows keeps this window, with all your records, in a container without network access."
               : "Windows does not confirm the container that keeps this window offline."
           }
         >
           {p.contained ? <Tag is="good">Confirmed</Tag> : <Tag is={p.synthetic ? "look" : "bad"}>Not contained</Tag>}
+        </Row>
+        <Row
+          title="One part can go online"
+          detail="A small separate program fetches measurements from Garmin. It gets your key and the days to ask for, and nothing from your records. Without a key it never runs."
+        >
+          {garmin?.connection.connected_at ? <Tag is="plain">In use</Tag> : <Tag is="plain">Not used</Tag>}
         </Row>
         <Row title="No AI service, no usage statistics" detail="Salus reads documents with fixed rules on this PC and reports to no one.">
           <Tag is="good">Built in</Tag>

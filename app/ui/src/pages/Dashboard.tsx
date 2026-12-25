@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { Dashboard as Overview, Updates } from "../api";
 import { Heading, Tag, useData, useShell } from "../parts";
+import { keyEnds, needsKey } from "./Garmin";
 import { DocumentRow } from "./Visits";
-import { day, many, moment, today } from "../words";
+import { day, explainCode, many, moment, today } from "../words";
 
 const Row = ({ title, detail, tag, children }: { title: string; detail: ReactNode; tag?: ReactNode; children?: ReactNode }) => (
   <div className="row">
@@ -14,6 +15,9 @@ const Row = ({ title, detail, tag, children }: { title: string; detail: ReactNod
     {children && <div className="actions">{children}</div>}
   </div>
 );
+
+/** A short trouble with the network needs nobody. */
+const recent = (at: string | null) => at !== null && Date.now() - Date.parse(at) < 3 * 86_400_000;
 
 export function Dashboard() {
   const { go, importFiles, importing } = useShell();
@@ -27,7 +31,9 @@ export function Dashboard() {
   const backups = () => go({ page: "archive" });
   const lateBackup = d.backup.chosen && d.backup.late;
   const lateDrive = d.drive.chosen && d.drive.late;
-  const calm = !d.inbox && !lateBackup && !lateDrive && !setUp && !copied.length && !due.length && !unsure.length;
+  const g = d.garmin;
+  const garmin = needsKey(g) || g.key_soon || (!!g.trouble && !recent(g.ok_at));
+  const calm = !garmin && !d.inbox && !lateBackup && !lateDrive && !setUp && !copied.length && !due.length && !unsure.length;
   return (
     <div className="page">
       <Heading
@@ -115,6 +121,15 @@ export function Dashboard() {
                 tag={<Tag is="look">Due</Tag>}
               >
                 <button onClick={backups}>Backups</button>
+              </Row>
+            )}
+            {garmin && (
+              <Row
+                title={needsKey(g) ? "Garmin needs a new key" : g.key_soon ? "The Garmin key ends soon" : "Nothing new from Garmin"}
+                detail={g.trouble ? explainCode(g.trouble) : keyEnds(g)}
+                tag={<Tag is="look">{needsKey(g) || g.key_soon ? "New key" : "Late"}</Tag>}
+              >
+                <button onClick={() => go({ page: "garmin" })}>Garmin</button>
               </Row>
             )}
             {calm && <Row title="Nothing right now" detail={`Last backup ${moment(d.backup.last!.at)}`} tag={<Tag is="good">Up to date</Tag>} />}

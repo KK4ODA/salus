@@ -45,6 +45,24 @@ To get a calendar file, export your calendar as ICS from Outlook or Google. Salu
 
 For routine visits, such as dental cleanings, tick *Visits here are routine* in the person's details.
 
+## Garmin measurements
+
+Under **Garmin**, start with the export. It holds your whole history and needs no key.
+
+1. Ask for it at [garmin.com/account/datamanagement](https://www.garmin.com/account/datamanagement/), under *Export Your Data*. Garmin sends a link by mail.
+2. Save the ZIP file on your PC, and choose it in Salus. Do not extract it.
+3. Keep the file somewhere safe, or delete it. It also holds the places of your exercise.
+
+To get new days without another export, choose **Connect**. The window says where in Garmin Connect to make a key. The key can read your Garmin account, so give it to nobody. The first fetch takes a few minutes. A key lasts a year at most, and Salus reminds you two weeks before the day that you entered.
+
+**Health trends** shows a dot for each day, and a line for the mean of seven days. Choose a chart to see it larger, with what is usual for you and every value as a table. A gap means that there is no value, never a zero.
+
+![Health trends with charts of heart rate and sleep. All measurements shown are invented.](pictures/trends.png)
+
+**Before and after** compares the days around a visit, a procedure, a hospital stay or a day that you mark. A difference does not show that the event caused it. With values on fewer than a third of the days, Salus gives no difference.
+
+Watches estimate. Sleep stages, stress and oxygen are not medical measurements. Discuss them with your physician before you change anything.
+
 ## Backups
 
 Under **Backup and archive**, choose a folder for the daily backup. A folder in Dropbox also survives the loss of the PC. Add an external drive that you keep elsewhere.

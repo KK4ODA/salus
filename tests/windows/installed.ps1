@@ -193,7 +193,7 @@ Check "all $($web.Count) parts of the web view are in the container" ($web.Count
 Start-Sleep 1
 Picture 'hidden-from-screenshots'
 Press 'Privacy and security'
-Check 'Windows confirms the container' (See '^Windows keeps this window in a container')
+Check 'Windows confirms the container' (See '^Windows keeps this window, with all your records, in a container')
 (Find 'Hide from screenshots' $C::CheckBox).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
 Start-Sleep 2
 Picture 'privacy'
@@ -313,6 +313,47 @@ Potassium 4.2 mmol/L 3.5 to 5.1
   Picture 'update-sent'
 }
 
+# ---------- Garmin ----------
+$garminKey = 'made-up-garmin-key-of-this-test'
+$credential = { [bool](cmdkey /list | Select-String -SimpleMatch 'Salus: Garmin personal key') }
+Part 'Garmin' {
+  Press 'Garmin'
+  Press 'Choose the ZIP file'
+  Answer 'Choose the Garmin export' (Resolve-Path "$PSScriptRoot\..\fixtures\later\garmin-export.zip").Path
+  Check 'the export is read' (See '^114 exercise sessions' 90)
+  Press 'Health trends'
+  Press '1 year'
+  Check 'the measurements are shown' (See '^Resting heart rate$')
+  Start-Sleep 2
+  Picture 'trends'
+
+  Press 'Garmin'
+  Press 'Connect'
+  Fill 'Key' $garminKey
+  Start-Sleep 2
+  $script:keyAt = Get-Date
+  Press 'Connect'
+  # The connector lives only for a moment.
+  $connector = $null
+  $until = (Get-Date).AddSeconds(20)
+  while ($null -eq $connector -and (Get-Date) -lt $until) {
+    $running = Get-Process salus-garmin -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($running) { try { $connector = [Salus.Native]::Contained($running.Handle) } catch {} }
+  }
+  Check 'the connector runs in a container' ($connector -eq $true)
+  # Garmin itself answers here. The key does not exist, so it says no.
+  Check 'Garmin is reached, and refuses a made-up key' (See '^Needs a new key$' 120)
+  $script:garmin = @(Get-DnsClientCache -Entry 'personal.connectapi.garmin.com' -ErrorAction SilentlyContinue).Data +
+    @(Resolve-DnsName 'personal.connectapi.garmin.com' -ErrorAction SilentlyContinue).IPAddress
+  Picture 'garmin'
+  Check "Windows' Credential Manager keeps the key" (& $credential)
+  Press 'Disconnect'
+  Start-Sleep 1
+  Press 'Disconnect'
+  Check 'disconnecting is confirmed' (See '^Connection with a key of your own$')
+  Check 'disconnecting removes the key' (-not (& $credential))
+}
+
 # ---------- backup and vault ----------
 Part 'backup' {
   Press 'Backup and archive'
@@ -371,10 +412,10 @@ Part 'locking' {
 # ---------- what is left on the disk ----------
 Close-Salus
 Check 'closing clears its text from the clipboard' (-not ([Windows.Forms.Clipboard]::ContainsText()))
-Check 'closing the window ends every part' (-not (Get-Process Salus, msedgewebview2, salus-reader -ErrorAction SilentlyContinue))
+Check 'closing the window ends every part' (-not (Get-Process Salus, msedgewebview2, salus-reader, salus-garmin -ErrorAction SilentlyContinue))
 Start-Sleep 3
-$words = 'atorvastatin', 'Osei', 'Raman', 'sigmoid', 'Robin Vale', 'After-visit', $password, $key
-$leaks = foreach ($file in Get-ChildItem $archive, "$env:LOCALAPPDATA\Salus", "$place\Backups", "$env:LOCALAPPDATA\Packages\Salus.Reader" -Recurse -File -Force -ErrorAction SilentlyContinue) {
+$words = 'atorvastatin', 'Osei', 'Raman', 'sigmoid', 'Robin Vale', 'After-visit', $password, $key, $garminKey, 'Exampletown', 'calendarDate'
+$leaks = foreach ($file in Get-ChildItem $archive, "$env:LOCALAPPDATA\Salus", "$place\Backups", "$env:LOCALAPPDATA\Packages\Salus.Reader", "$env:LOCALAPPDATA\Packages\Salus.Garmin" -Recurse -File -Force -ErrorAction SilentlyContinue) {
   $script:looked++
   $bytes = [IO.File]::ReadAllBytes($file.FullName)
   $plain = [Text.Encoding]::Latin1.GetString($bytes)
@@ -401,7 +442,18 @@ $out = $events | ForEach-Object {
   }
 }
 $out | Group-Object | ForEach-Object { Write-Host "  $($_.Name) x$($_.Count)" }
-Check 'nothing reached the network' (-not ($out -match 'GOT OUT'))
+Check 'nothing but the connector reached the network' (-not ($out -match 'GOT OUT'))
+$connector = @($events | ForEach-Object {
+  $data = @{}
+  ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $data[$_.Name] = $_.'#text' }
+  if ((Split-Path -Leaf $data.Application) -eq 'salus-garmin.exe') {
+    [pscustomobject]@{ At = $_.TimeCreated; To = $data.DestAddress; Port = $data.DestPort; Out = $_.Id -eq 5156 }
+  }
+})
+$connector | Group-Object To, Port, Out | ForEach-Object { Write-Host "  salus-garmin.exe $($_.Name) x$($_.Count)" }
+Check 'the connector reached the network' ([bool]($connector | Where-Object Out))
+Check 'it spoke only to Garmin, encrypted' (-not ($connector | Where-Object { $_.Out -and ($_.Port -ne 443 -or $_.To -notin $script:garmin) }))
+Check 'it did nothing before there was a key' (-not ($connector | Where-Object At -lt $script:keyAt))
 
 # ---------- removing and coming back ----------
 Start-Process 'C:\Program Files\Salus\uninstall.exe' '/S' -Wait

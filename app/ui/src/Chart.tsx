@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Happening, Metric } from "./api";
-import { show, type About } from "./metrics";
+import { show, showMean, type About } from "./metrics";
 import { day, monthName } from "./words";
 
 const DAY = 86_400_000;
@@ -123,7 +123,7 @@ export function Chart(props: { about: About; metric: Metric; from: string; to: s
           <div className="tip" style={{ left: Math.min(Math.max(x(at(chosen[0])), 80), width - 80) }}>
             <b>{show(about, chosen[1])}</b>
             <span>{day(chosen[0])}</span>
-            {mean && <span>7-day mean {show(about, mean[1])}</span>}
+            {mean && <span>7-day mean {showMean(about, mean[1])}</span>}
             {happened!.map((e) => (
               <span key={`${e.source}${e.id}`}>
                 {day(e.day)}: {e.text || "Visit"}

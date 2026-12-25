@@ -390,6 +390,7 @@ pub fn without_places(v: &mut Value) {
                     "profilepk",
                     "profileid",
                     "ownerid",
+                    "userid",
                     "email",
                     "geo",
                     "notes",

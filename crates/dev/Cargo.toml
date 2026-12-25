@@ -1,6 +1,7 @@
 [package]
 name = "salus-dev"
 description = "Runs Salus without Windows, for tests and for work on the window. Never shipped"
+default-run = "salus-dev"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

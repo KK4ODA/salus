@@ -113,7 +113,7 @@ export function difference(a: About, n: number): string {
   const fine = a.shape === "number" ? { ...a, digits: a.code === "steps" ? 0 : a.digits + 1 } : { ...a, shape: "duration" as const };
   const text = show(fine, Math.abs(n));
   if (!/[1-9]/.test(text.replace(a.unit, ""))) return "the same";
-  return `${n > 0 ? "+" : "−"}${text}`;
+  return `${n > 0 ? "+" : "−"}${text.replace(" of 100", " points")}`;
 }
 export const showMean = (a: About, n: number) =>
   show(a.shape === "number" && a.code !== "steps" ? { ...a, digits: a.digits + 1 } : a, n);

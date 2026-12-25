@@ -7,6 +7,11 @@ Folders are sorted by year, then by practice or doctor. The six letters at the e
 documents.csv        One line per document: file, title, kind, date, person, practice, visit, note, the name it was imported under, SHA-256 fingerprint, size in bytes, and when it was added and filed (UTC).
 care-team.csv        Doctors and practices.
 visits.csv           Visits that were entered.
+tests.csv            Tests that visits ordered, and their results.
+updates.csv          Messages for the primary care physician.
+measurements.csv     Values of a watch or scale, one line for each day and measurement, with the unit and where it came from. Many are estimates.
+exercise.csv         Exercise sessions.
+events.csv           Days that a person marked.
 details-history.csv  Every value that a document's details ever had. "read" means that a rule in Salus read it from the document, with the page and the words. "you" means that a person entered it.
 
 Dates are written year-month-day. The lists are UTF-8 text with commas between the columns.

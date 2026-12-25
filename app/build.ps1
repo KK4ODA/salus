@@ -11,12 +11,12 @@ npm run build
 Pop-Location
 
 Push-Location $root
-cargo build --release -p salus-reader
+cargo build --release -p salus-reader -p salus-garmin
 Pop-Location
 
 $runtime = "$here\runtime"
 New-Item -ItemType Directory -Force "$runtime\licenses" | Out-Null
-Copy-Item "$root\target\release\salus-reader.exe" $runtime
+Copy-Item "$root\target\release\salus-reader.exe", "$root\target\release\salus-garmin.exe" $runtime
 Copy-Item $env:PDFIUM_LIBRARY "$runtime\pdfium.dll"
 $pdfium = Split-Path (Split-Path $env:PDFIUM_LIBRARY)
 Copy-Item "$pdfium\LICENSE" "$runtime\licenses\pdfium.txt"
