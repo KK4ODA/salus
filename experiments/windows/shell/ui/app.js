@@ -33,4 +33,7 @@ invoke("start").then((s) => {
   show(s.text);
   $("first-run").hidden = false;
   $("text").focus();
+}).catch((why) => {
+  $("why").textContent = String(why);
+  $("broken").hidden = false;
 });

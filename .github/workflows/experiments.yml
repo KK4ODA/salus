@@ -84,7 +84,7 @@ jobs:
           $setup = Get-Item target/release/bundle/nsis/*-setup.exe
           cargo build --release -p salus-sandbox
           ./installer.ps1 -Setup $setup.FullName -Pictures "$env:RUNNER_TEMP\pictures" -Launcher (Resolve-Path target/release/salus-launch.exe).Path
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: installer-pictures

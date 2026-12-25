@@ -23,9 +23,11 @@ struct Start {
     accepted_at: Option<String>,
 }
 
+// The local folder is used because Windows gives a container its own. The roaming
+// folder is refused there.
 #[tauri::command]
 fn start(app: AppHandle) -> Result<Start, String> {
-    let folder = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok(Start {
         text: disclaimer::text(),
         accepted_at: disclaimer::accepted(&folder).map(|a| a.accepted_at),
@@ -34,7 +36,7 @@ fn start(app: AppHandle) -> Result<Start, String> {
 
 #[tauri::command]
 fn accept(app: AppHandle) -> Result<(), String> {
-    let folder = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let now = OffsetDateTime::now_utc()
         .replace_nanosecond(0)
         .map_err(|e| e.to_string())?;
@@ -57,7 +59,7 @@ fn main() {
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Salus")
-                .inner_size(900.0, 720.0)
+                .inner_size(900.0, 640.0)
                 .min_inner_size(480.0, 480.0)
                 .additional_browser_args(NO_NETWORK)
                 .build()?;
