@@ -1,0 +1,17 @@
+[package]
+name = "salus-dev"
+description = "Runs Salus without Windows, for tests and for work on the window. Never shipped"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+salus-core.workspace = true
+salus-helper.workspace = true
+salus-link.workspace = true
+serde_json.workspace = true
+tiny_http = "0.12"
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "salus-core"
+description = "The encrypted medical archive and everything Salus can do with it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+argon2 = "0.5"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.3"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
+salus-link.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+zeroize = "1"
+
+[dev-dependencies]
+tempfile.workspace = true

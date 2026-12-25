@@ -1,0 +1,29 @@
+[workspace]
+members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/dev", "crates/sandbox", "app"]
+default-members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/dev"]
+
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+salus-link = { path = "crates/link" }
+salus-core = { path = "crates/core" }
+salus-helper = { path = "crates/helper" }
+salus-sandbox = { path = "crates/sandbox" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+windows = "0.62"
+
+# Stretching passwords is far too slow without this.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+panic = "abort"

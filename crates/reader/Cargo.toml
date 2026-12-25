@@ -1,0 +1,19 @@
+[package]
+name = "salus-reader"
+description = "Reads one document from standard input, in a process that can reach nothing else"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Stands in for a reader that a document has taken over. For tests only.
+attack = ["dep:windows"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
+pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, optional = true, features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Threading"] }

@@ -1,0 +1,10 @@
+/target/
+node_modules/
+/app/ui/dist/
+/app/gen/
+/app/installer/
+/app/runtime/
+/tests/ui/results/
+
+/tests/windows/lib/
+/tests/windows/out/
