@@ -35,10 +35,6 @@ pub struct OpenVault {
     drive: PathBuf,
 }
 
-unsafe extern "system" fn stay(_: u32) -> windows::core::BOOL {
-    true.into()
-}
-
 struct Group(HANDLE);
 
 impl Group {
@@ -69,6 +65,9 @@ impl Drop for Group {
 
 impl OpenVault {
     pub fn open(cli: &Path, vault: &Path, password: &str, drive: &str) -> io::Result<Self> {
+        // An earlier `lock` made this program ignore Ctrl+C. Programs it starts would
+        // ignore it as well, and this Cryptomator could then never be locked.
+        unsafe { SetConsoleCtrlHandler(None, false)? };
         let mut program = Command::new(cli)
             .args(["unlock", "--password:stdin"])
             .arg(format!("--mounter={MOUNTER}"))
@@ -108,9 +107,8 @@ impl OpenVault {
         unsafe {
             let _ = FreeConsole();
             AttachConsole(self.program.id())?;
-            // Salus must not stop itself with the same signal. Telling Windows to
-            // ignore it would pass on to the next Cryptomator, which then never locks.
-            SetConsoleCtrlHandler(Some(stay), true)?;
+            // Salus must not stop itself with the same signal.
+            SetConsoleCtrlHandler(None, true)?;
             let sent = GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
             let _ = FreeConsole();
             sent?;
