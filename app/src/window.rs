@@ -109,6 +109,7 @@ pub fn run() {
                 .title("Salus")
                 .inner_size(1320.0, 840.0)
                 .min_inner_size(960.0, 600.0)
+                .prevent_overflow()
                 .center()
                 .data_directory(web)
                 .incognito(true)

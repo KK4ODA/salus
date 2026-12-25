@@ -11,6 +11,21 @@ public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr siz
 public static extern bool PostMessageW(IntPtr window, uint message, IntPtr a, IntPtr b);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)]
 public static extern IntPtr FindWindowW(string kind, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr size, string text);
+[DllImport("user32.dll")]
+static extern IntPtr GetDlgItem(IntPtr dialog, int item);
+// Types into a Windows file dialog, in the way its controls have had since Windows 95.
+public static bool Type(IntPtr dialog, string text) {
+  IntPtr box = FindWindowExW(FindWindowExW(dialog, IntPtr.Zero, "ComboBoxEx32", null), IntPtr.Zero, "ComboBox", null);
+  IntPtr field = FindWindowExW(box == IntPtr.Zero ? dialog : box, IntPtr.Zero, "Edit", null);
+  if (field == IntPtr.Zero) return false;
+  SendMessageW(field, 0x000C, IntPtr.Zero, text);
+  return true;
+}
+public static void Accept(IntPtr dialog) { PostMessageW(GetDlgItem(dialog, 1), 0x00F5, IntPtr.Zero, IntPtr.Zero); }
 [DllImport("advapi32.dll")]
 static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 [DllImport("advapi32.dll")]
@@ -84,16 +99,26 @@ function Fill($Name, $Text) {
   $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
   Start-Sleep -Milliseconds 200
 }
-# Answers a Windows file dialog.
-function Answer($Title, $Text, [switch]$Folder) {
+# Answers a Windows file dialog. A folder leaves it open, showing that folder.
+function Answer($Title, $Text) {
   $dialog = Find $Title $C::Window -In $A::RootElement
   if (-not $dialog) { Picture 'no-dialog'; throw "no dialog $Title" }
-  Start-Sleep 1
-  $field = if ($Folder) { Find -Id '1152' -Kind $C::Edit -In $dialog } else { Find -Id '1148' -Kind $C::Edit -In $dialog }
-  $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
-  Start-Sleep -Milliseconds 300
-  $ok = Find -Id '1' -In $dialog -Scope Children
-  $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Start-Sleep 2
+  $handle = [IntPtr]$dialog.Current.NativeWindowHandle
+  if (-not [Salus.Native]::Type($handle, $Text)) {
+    Picture 'no-field'
+    $dialog.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+      "$($_.Current.ClassName) $($_.Current.AutomationId) $($_.Current.Name)"
+    } | Select-Object -First 80 | Write-Host
+    throw "no field in $Title"
+  }
+  Start-Sleep -Milliseconds 500
+  [Salus.Native]::Accept($handle)
+  Start-Sleep 2
+}
+# A part that breaks does not keep the later ones from being checked.
+function Part($Name, $Do) {
+  try { . $Do } catch { Check "$Name ($_)" $false; Picture 'broken-part' }
 }
 function Open-Salus {
   Start-Process $program
@@ -115,6 +140,7 @@ function Close-Salus {
 Start-Process $Setup
 $installer = Find 'Salus Setup' -In $A::RootElement -Scope Children
 Start-Sleep 1
+Picture 'welcome'
 $next = Find 'Next >' -In $installer
 [Salus.Native]::PostMessageW($next.Current.NativeWindowHandle, 0x00F5, 0, 0) | Out-Null
 Start-Sleep 2
@@ -129,7 +155,7 @@ $text = $installer.FindAll('Descendants', [Windows.Automation.Condition]::TrueCo
 }
 Check 'the installer shows the whole disclaimer' ("$text" -match 'Medical and Software Disclaimer' -and "$text" -match 'autonomous clinical decision-support system')
 Check 'the installer asks for agreement' ("$text" -match 'I Agree')
-Get-Process | Where-Object MainWindowTitle -eq 'Salus Setup' | Stop-Process
+Get-Process 'Salus_*' | Stop-Process
 Start-Sleep 1
 Start-Process $Setup '/S' -Wait
 Start-Process $Setup '/S' -Wait
@@ -172,78 +198,82 @@ Check 'Windows confirms the container' (See '^Windows keeps this window in a con
 Start-Sleep 2
 Picture 'privacy'
 
-Press 'Care team'
-Press 'Choose the note'
-Answer 'Choose your note about physicians' "$records\My doctors.md"
-Press 'Import 4 people'
-Check 'the note becomes the care team' (See '^4 people$')
-Picture 'care-team'
+Part 'the care team' {
+  Press 'Care team'
+  Press 'Choose the note'
+  Answer 'Choose your note about physicians' "$records\My doctors.md"
+  Press 'Import 4 people'
+  Check 'the note becomes the care team' (See '^4 people$')
+  Picture 'care-team'
+}
 
-Press 'Import'
-$files = Get-ChildItem $records | Where-Object Extension -ne '.md'
-[Windows.Forms.Clipboard]::Clear()
-$dialogFolder = Find 'Import files into Salus' $C::Window -In $A::RootElement
-Start-Sleep 1
-Picture 'dialog'
-# The dialog takes several names only from the folder that it shows.
-$field = Find -Id '1148' -Kind $C::Edit -In $dialogFolder
-$field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($records)
-(Find -Id '1' -In $dialogFolder -Scope Children).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-Start-Sleep 2
-Answer 'Import files into Salus' (($files | ForEach-Object { "`"$($_.Name)`"" }) -join ' ')
-Check 'every document arrives in the inbox' (See "^$($files.Count) documents to look over$" 90)
-Start-Sleep 3
-Picture 'inbox'
-Check 'a page is drawn' ($null -ne (Find -Kind $C::Image))
-Press 'File 11 complete ones'
-Check 'documents are filed' (See '^5 documents to look over$')
+Part 'import' {
+  Press 'Import'
+  $files = Get-ChildItem $records | Where-Object Extension -ne '.md'
+  # The dialog takes several names only from the folder that it shows.
+  Answer 'Import files into Salus' $records
+  Picture 'dialog'
+  Answer 'Import files into Salus' (($files | ForEach-Object { "`"$($_.Name)`"" }) -join ' ')
+  Check 'every document arrives in the inbox' (See "^$($files.Count) documents to look over$" 90)
+  Start-Sleep 3
+  Picture 'inbox'
+  Check 'a page is drawn' ($null -ne (Find -Kind $C::Image))
+  Press 'File 11 complete ones'
+  Check 'documents are filed' (See '^5 documents to look over$')
+}
 
 # ---------- backup and vault ----------
-Press 'Backup and archive'
-New-Item -ItemType Directory -Force "$place\Backups" | Out-Null
-Start-Sleep 1
-Press 'Choose'
-Answer 'Choose the folder for daily backups' "$place\Backups" -Folder
-Press 'Back up now'
-Check 'a backup is made and tested' (See '^Tested$' 90)
-Check 'the backup is one file' (@(Get-ChildItem "$place\Backups").Count -eq 1)
-if ($env:TEST_VAULT) {
-  # The buttons of the vault's steps come after the one of the external drive.
-  $buttons = { @($script:window.FindAll('Descendants', [Windows.Automation.AndCondition]::new(
-          [Windows.Automation.PropertyCondition]::new($A::NameProperty, 'Choose'),
-          [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $C::Button)))) }
-  (& $buttons)[1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-  Answer 'Choose cryptomator-cli.exe' $env:CRYPTOMATOR_CLI
-  Start-Sleep 2
-  (& $buttons)[1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-  Answer "Choose the Cryptomator vault's folder" $env:TEST_VAULT -Folder
-  Start-Sleep 2
-  Press 'Enter'
-  Fill 'Password of the Cryptomator vault' 'made-up-password'
-  Press 'Save'
+Part 'backup' {
+  Press 'Backup and archive'
+  New-Item -ItemType Directory -Force "$place\Backups" | Out-Null
   Start-Sleep 1
-  Press 'Update now'
-  Check 'filed documents are copied into the vault' (See '^11 documents in the vault$' 120)
-  Picture 'vault'
+  Press 'Choose'
+  Answer 'Choose the folder for daily backups' "$place\Backups"
+  Press 'Back up now'
+  Check 'a backup is made and tested' (See '^Tested$' 90)
+  Check 'the backup is one file' (@(Get-ChildItem "$place\Backups").Count -eq 1)
+}
+Part 'the vault' {
+  if ($env:TEST_VAULT) {
+    # The buttons of the vault's steps come after the one of the external drive.
+    $buttons = { @($script:window.FindAll('Descendants', [Windows.Automation.AndCondition]::new(
+            [Windows.Automation.PropertyCondition]::new($A::NameProperty, 'Choose'),
+            [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $C::Button)))) }
+    (& $buttons)[1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Answer 'Choose cryptomator-cli.exe' $env:CRYPTOMATOR_CLI
+    Start-Sleep 2
+    (& $buttons)[1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Answer "Choose the Cryptomator vault's folder" $env:TEST_VAULT
+    Start-Sleep 2
+    Press 'Enter'
+    Fill 'Password of the Cryptomator vault' 'made-up-password'
+    Press 'Save'
+    Start-Sleep 1
+    Press 'Update now'
+    Check 'filed documents are copied into the vault' (See '^11 documents in the vault$' 120)
+    Picture 'vault'
+  }
 }
 
 # ---------- locking ----------
-# The same message that Windows sends when it is locked.
-[Salus.Native]::PostMessageW([Salus.Native]::FindWindowW('SalusSession', $null), 0x02B1, 7, 0) | Out-Null
-Check 'it locks with Windows' (See '^Salus is locked$')
-Picture 'locked'
-Check 'a locked window holds no records' (-not ((Names) -match 'Osei|Abara|Vale'))
-Fill 'Password' 'not the password'
-Press 'Unlock'
-Check 'a wrong password is refused' (See '^That password is not right')
-Fill 'Password' $password
-Press 'Unlock'
-Check 'the right password opens it' (See '^Recently added$')
-Picture 'dashboard'
+Part 'locking' {
+  # The same message that Windows sends when it is locked.
+  [Salus.Native]::PostMessageW([Salus.Native]::FindWindowW('SalusSession', $null), 0x02B1, 7, 0) | Out-Null
+  Check 'it locks with Windows' (See '^Salus is locked$')
+  Picture 'locked'
+  Check 'a locked window holds no records' (-not ((Names) -match 'Osei|Abara|Vale'))
+  Fill 'Password' 'not the password'
+  Press 'Unlock'
+  Check 'a wrong password is refused' (See '^That password is not right')
+  Fill 'Password' $password
+  Press 'Unlock'
+  Check 'the right password opens it' (See '^Recently added$')
+  Picture 'dashboard'
 
-Start-Process $program
-Start-Sleep 3
-Check 'a second start shows the same window' (@(Get-Process Salus).Count -eq 2)
+  Start-Process $program
+  Start-Sleep 3
+  Check 'a second start shows the same window' (@(Get-Process Salus).Count -eq 2)
+}
 
 # ---------- what is left on the disk ----------
 Close-Salus
