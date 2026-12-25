@@ -144,13 +144,27 @@ pub fn add(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     fs::rename(part, folder.join(name))
 }
 
-/// Removes a file that a crash left unfinished.
+/// Removes encrypted files that hold nothing at all, while the vault is locked.
 ///
-/// Cryptomator refuses to delete a file whose first bytes never reached the
-/// disk. Writing it anew makes it an ordinary empty file, which it does delete.
-pub fn remove_unfinished(part: &Path) -> io::Result<()> {
-    fs::remove_file(part).or_else(|_| {
-        File::create(part)?.sync_all()?;
-        fs::remove_file(part)
-    })
+/// A crash can leave one between making a file and writing to it. Even an empty
+/// document has a header, so these hold no data. Cryptomator can neither read,
+/// replace nor delete them through its drive.
+pub fn remove_empty(vault: &Path) -> io::Result<usize> {
+    fn visit(folder: &Path) -> io::Result<usize> {
+        let mut removed = 0;
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // These three describe folders and links, not documents.
+            let special = ["dir.c9r", "dirid.c9r", "symlink.c9r"].contains(&name.as_str());
+            if entry.file_type()?.is_dir() {
+                removed += visit(&entry.path())?;
+            } else if name.ends_with(".c9r") && !special && entry.metadata()?.len() == 0 {
+                fs::remove_file(entry.path())?;
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+    visit(&vault.join("d"))
 }

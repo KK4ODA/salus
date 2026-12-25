@@ -1,7 +1,7 @@
 //! Uses the real Cryptomator program and WinFsp. Contents are made up.
 #![cfg(windows)]
 
-use salus_vault::{add, remove_unfinished, OpenVault};
+use salus_vault::{add, remove_empty, OpenVault};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -16,6 +16,10 @@ const WAIT: Duration = Duration::from_secs(20);
 fn open() -> OpenVault {
     let path = |name| PathBuf::from(env::var(name).unwrap());
     let began = Instant::now();
+    let empty = remove_empty(&path("TEST_VAULT")).unwrap();
+    if empty > 0 {
+        println!("removed {empty} empty leftover");
+    }
     let vault = OpenVault::open(
         &path("CRYPTOMATOR_CLI"),
         &path("TEST_VAULT"),
@@ -50,7 +54,7 @@ fn check(folder: &Path, finished: usize) -> usize {
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "part"))
         .collect();
-    parts.iter().for_each(|p| remove_unfinished(p).unwrap());
+    parts.iter().for_each(|p| fs::remove_file(p).unwrap());
     parts.len()
 }
 
@@ -64,7 +68,7 @@ fn stored(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// Sets up the rare case of a crash between making a file and writing to it.
-/// The next check must be able to remove it.
+/// Opening the vault again must remove it.
 fn leave_a_file_without_content() {
     let encrypted = PathBuf::from(env::var("TEST_VAULT").unwrap()).join("d");
     let before = stored(&encrypted);
@@ -80,6 +84,9 @@ fn leave_a_file_without_content() {
         panic!("expected one new file: {new:?}")
     };
     fs::write(file, "").unwrap();
+    let mut vault = open();
+    assert!(!vault.drive().join("Medical").join("cut.pdf.part").exists());
+    vault.kill().unwrap();
 }
 
 #[test]
