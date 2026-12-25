@@ -1,15 +1,56 @@
 # Technical experiments before Salus 0.1
 
-Run on 24 December 2026 (US Eastern) on Linux, with invented data only.
+Invented data only. The Windows parts run in GitHub Actions on Windows Server 2025, on every
+push to an `experiments/` branch. The linked code is a test, not the application.
 
 | # | Experiment | Result |
 |---|---|---|
-| 1 | Block the main app's network on Windows | Not run. Needs Windows |
-| 2 | Read a hostile PDF in the restricted program | Not run. Needs Windows |
-| 3 | Fill and lock a Cryptomator vault, including after a crash | Vault format: works. Opening it from Salus on Windows: not run |
-| 4 | Fetch data from Epic's public test patients | Not run. Needs an Epic app registration, and the test server is blocked from here |
-| 5 | Garmin connector against a made-up server | 14 of 14 tests pass. A real key has not been tried |
-| 6 | Signed installer in GitHub Actions | Not run. Needs the repository |
+| 1 | [Block the main app's network](#1-network) | Works in an AppContainer. A firewall rule alone does not |
+| 2 | [Read a hostile PDF in the restricted program](#2-hostile-pdf) | Works. 12 hostile files handled, 14 of 14 attack attempts refused |
+| 3 | [Fill and lock a Cryptomator vault](#3-cryptomator-vault) | Works, with a limit on locking |
+| 4 | Fetch data from Epic's public test patients | Not run. Needs an Epic app registration |
+| 5 | [Garmin connector against a made-up server](#5-garmin-connector) | 14 of 14 tests pass. A real key has not been tried |
+| 6 | [Signed installer in GitHub Actions](#6-installer) | Works with a test certificate. A release needs a public one |
+
+## 1. Network
+
+`windows/network.ps1` opens the real window five ways, tries to reach the internet from the
+program and from the page inside it, and counts connections in Windows' own audit log.
+
+| Way | Program got out | Window got out | Internet name looked up |
+|---|---|---|---|
+| Nothing | yes | yes | yes |
+| Firewall rule for Salus | no | **yes** | **yes** |
+| Firewall rule and browser settings | no | local network only | no |
+| AppContainer | no | no | no |
+| AppContainer and browser settings | no | no | no |
+
+The window is drawn by WebView2, a separate Microsoft program that other apps share. A firewall
+rule for Salus does not apply to it. With the browser settings it still sent device-discovery
+packets to the local network.
+
+**Design change:** the main app runs in an AppContainer without network permission. The firewall
+rule and the browser settings stay as a second layer.
+
+Not tested: opening and saving files, printing, and Windows Hello from inside the container.
+A small helper outside it will probably have to do these.
+
+## 2. Hostile PDF
+
+`windows/sandbox/` starts the reader with no network, no access to the user's files, 512 MB of
+memory, 20 seconds, and no right to start programs. The PDF goes in and the answer comes out
+through pipes. PDFium 162 reads the file.
+
+Twelve hostile files, including 1.5 GB packed into 1.5 MB, a page tree that contains itself and
+one that tries to start a program, all ended within two seconds. An ordinary PDF read correctly
+before and after.
+
+A second program stands in for a reader that has been taken over. Each attempt works without the
+restrictions and fails with them: reading and listing the user's files, writing to three places,
+four kinds of connection, looking up a name, starting a program, reading Salus's memory, opening
+the clipboard, and using 2 GB of memory.
+
+Limit: this does not cover flaws in Windows itself.
 
 ## 3. Cryptomator vault
 
@@ -24,8 +65,17 @@ program at a random moment. The vault opened after all 60 kills, and no finished
 **Design change:** Salus writes to a `.part` name, then renames, and removes old `.part` files
 when it next opens the vault.
 
-Limits: this kills the program, not the power. It does not cover the Windows drive that the
-Cryptomator app creates, Dropbox syncing, or how Salus unlocks and locks the vault.
+`windows/vault/` repeats this on Windows with Cryptomator's command line program 0.7.1 and WinFsp.
+The vault opens in under two seconds. After 8 kills, all 77 finished files were whole and the drive
+disappeared at once each time. Windows also ends Cryptomator if Salus ends, by design.
+
+**Limit on locking:** the vault does not lock while another program has one of its files open.
+Salus must say so and offer to force it.
+
+**For the owner:** Cryptomator's desktop app has no controls for other programs that I found, so
+automatic filling needs its separate command line program and WinFsp installed as well.
+
+Not tested: a power cut, and Dropbox syncing.
 The library is AGPL. It is a test tool here and must not go into Salus, which is Apache-2.0.
 
 To repeat: `mvn dependency:copy-dependencies -DoutputDirectory=lib`, then
@@ -51,3 +101,16 @@ owner runs it on their own PC. It hides the key, saves nothing and prints field 
 
 **For the design:** SQLCipher writes its own error lines to the console. Salus must turn that off
 so that its log stays under Salus's control.
+
+## 6. Installer
+
+`windows/shell/` is a small Tauri app. `windows/installer.ps1` installs, uses and removes it.
+
+- The installer and the first run both show the text of `DISCLAIMER.md`. There is no second copy.
+- The installer cannot continue without *I Agree*, and the app cannot without the tick box.
+- The app stores when the disclaimer was accepted and a fingerprint of its text. If the text
+  changes, it asks again.
+- Installing twice leaves one firewall rule. Removing the app removes the rule.
+
+The certificate is made for each run and trusted only on that machine. Without one from a public
+authority, Windows warns people who download Salus.

@@ -1,7 +1,7 @@
 //! Uses the real Cryptomator program and WinFsp. Contents are made up.
 #![cfg(windows)]
 
-use salus_vault::{add, OpenVault};
+use salus_vault::{add, remove_unfinished, OpenVault};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -50,8 +50,36 @@ fn check(folder: &Path, finished: usize) -> usize {
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "part"))
         .collect();
-    parts.iter().for_each(|p| fs::remove_file(p).unwrap());
+    parts.iter().for_each(|p| remove_unfinished(p).unwrap());
     parts.len()
+}
+
+/// The encrypted files, as they stand on the disk.
+fn stored(folder: &Path) -> Vec<PathBuf> {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .flat_map(|p| if p.is_dir() { stored(&p) } else { vec![p] })
+        .collect()
+}
+
+/// Sets up the rare case of a crash between making a file and writing to it.
+/// The next check must be able to remove it.
+fn leave_a_file_without_content() {
+    let encrypted = PathBuf::from(env::var("TEST_VAULT").unwrap()).join("d");
+    let before = stored(&encrypted);
+    let mut vault = open();
+    fs::write(vault.drive().join("Medical").join("cut.pdf.part"), "x").unwrap();
+    assert!(vault.lock(WAIT).unwrap());
+    vault.kill().unwrap();
+    let new: Vec<_> = stored(&encrypted)
+        .into_iter()
+        .filter(|p| !before.contains(p))
+        .collect();
+    let [file] = new.as_slice() else {
+        panic!("expected one new file: {new:?}")
+    };
+    fs::write(file, "").unwrap();
 }
 
 #[test]
@@ -71,9 +99,10 @@ fn fills_locks_and_survives_crashes() {
     vault.kill().unwrap();
     assert!(!folder.exists());
 
+    leave_a_file_without_content();
     let mut finished = 5;
     let mut leftovers = 0;
-    for round in 0..8 {
+    for round in 0..20 {
         let mut vault = open();
         leftovers += check(&folder, finished);
         let count = Arc::new(Mutex::new(finished));
@@ -86,7 +115,7 @@ fn fills_locks_and_survives_crashes() {
                 *shared.lock().unwrap() = i + 1;
             }
         });
-        std::thread::sleep(Duration::from_millis(150 + round * 97));
+        std::thread::sleep(Duration::from_millis(100 + round * 47));
         vault.kill().unwrap();
         writer.join().unwrap();
         finished = *count.lock().unwrap();
