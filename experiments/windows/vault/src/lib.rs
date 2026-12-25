@@ -77,6 +77,7 @@ impl OpenVault {
         let group = Group::around(&program)?;
         writeln!(program.stdin.take().expect("piped"), "{password}")?;
         let mut open = OpenVault {
+            group,
             program,
             drive: drive.into(),
         };
