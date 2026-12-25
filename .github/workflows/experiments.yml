@@ -1,0 +1,34 @@
+name: Experiments
+
+on:
+  push:
+    branches: ["experiments/**"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+    working-directory: experiments/windows
+
+jobs:
+  reader:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: experiments/windows
+      - name: Get PDFium
+        run: |
+          curl.exe -sSfL -o "$env:RUNNER_TEMP/pdfium.tgz" https://github.com/bblanchon/pdfium-binaries/releases/latest/download/pdfium-win-x64.tgz
+          mkdir "$env:RUNNER_TEMP/pdfium" | Out-Null
+          tar -xzf "$env:RUNNER_TEMP/pdfium.tgz" -C "$env:RUNNER_TEMP/pdfium"
+          Get-Content "$env:RUNNER_TEMP/pdfium/VERSION"
+          "PDFIUM_DLL=$env:RUNNER_TEMP\pdfium\bin\pdfium.dll" >> $env:GITHUB_ENV
+      - name: Test the restricted reader
+        run: cargo test -p salus-sandbox -- --nocapture --test-threads=1

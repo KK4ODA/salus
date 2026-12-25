@@ -1,0 +1,20 @@
+[package]
+name = "salus-garmin"
+version = "0.0.1"
+edition = "2021"
+license = "Apache-2.0"
+description = "Experiment: read-only client for Garmin's Personal API, storing into an encrypted database"
+
+[dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
+sha2 = "0.10"
+time = { version = "0.3", features = ["parsing", "formatting", "macros"] }
+thiserror = "2"
+zeroize = "1"
+rpassword = "7"
+
+[dev-dependencies]
+tiny_http = "0.12"
+tempfile = "3"
