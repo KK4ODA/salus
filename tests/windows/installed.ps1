@@ -326,7 +326,7 @@ Part 'Garmin' {
   Check 'the export is read' (See '^114 exercise sessions' 90)
   Press 'Health trends'
   Press '1 year'
-  Check 'the measurements are shown' (See '^Resting heart rate$')
+  Check 'the measurements are shown' (See '^Resting heart rate .*Last on 18 Dec 2026')
   Start-Sleep 2
   Picture 'trends'
 
@@ -366,6 +366,8 @@ Part 'backup' {
   Answer 'Choose the folder for daily backups' "$place\Backups"
   Press 'Back up now'
   Check 'a backup is made and tested' (See '^Tested$' 90)
+  # The other buttons wait until this one is free again.
+  Check 'the backup finishes' (See '^Back up now$')
   Check 'the backup is one file' (@(Get-ChildItem "$place\Backups").Count -eq 1)
 }
 Part 'the vault' {
