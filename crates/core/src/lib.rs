@@ -10,12 +10,14 @@ mod disclaimer;
 mod documents;
 mod extract;
 mod fault;
+mod garmin;
 mod keys;
 mod note;
 mod people;
 mod search;
 mod store;
 mod text;
+mod trends;
 mod updates;
 mod vault;
 

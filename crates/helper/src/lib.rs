@@ -11,12 +11,14 @@ pub use broker::Broker;
 
 use salus_link::{Answer, Media, Place, Reply, Task, Trouble};
 use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
 
 pub enum Pick<'a> {
     Documents,
     Note,
     Backup,
     Calendar,
+    GarminExport,
     /// A folder, or the Cryptomator program.
     Place(Place),
     /// Where to save a file with this proposed name.
@@ -38,6 +40,12 @@ pub trait Desk: Send + Sync {
     /// Asks outside the window, which could show another address than it sends.
     fn may_open(&self, address: &str) -> bool;
     fn open_site(&self, address: &str) -> Result<(), Trouble>;
+    /// Hands the Garmin key to the system's own store for passwords.
+    fn keep_key(&self, key: &str) -> Result<(), Trouble>;
+    fn key(&self) -> Result<Zeroizing<String>, Trouble>;
+    fn forget_key(&self) -> Result<(), Trouble>;
+    /// Runs the Garmin connector with an order, and returns its report.
+    fn connect(&self, order: &[u8]) -> Result<Vec<u8>, Trouble>;
 }
 
 /// The reader's arguments for a task.

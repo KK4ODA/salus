@@ -84,6 +84,10 @@ unsafe fn ask(what: Pick, owner: Option<HWND>) -> Result<Vec<PathBuf>> {
             "Choose a calendar file",
             &[("Calendar files", "*.ics;*.ical")],
         ),
+        Pick::GarminExport => {
+            options |= FOS_FILEMUSTEXIST;
+            ("Choose the Garmin export", &[("ZIP files", "*.zip")])
+        }
         Pick::Place(Place::VaultProgram) => {
             options |= FOS_FILEMUSTEXIST;
             (title(Place::VaultProgram), &[("Programs", "*.exe")])

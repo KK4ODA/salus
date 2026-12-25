@@ -1,6 +1,7 @@
 //! Runs the window in its container and gives it the Windows parts of a desk.
 
 mod clipboard;
+mod credential;
 mod dialogs;
 mod session;
 mod vault;
@@ -27,11 +28,13 @@ use windows::{
         },
     },
 };
+use zeroize::Zeroizing;
 
 /// The archive lies in the folder that Windows makes for this name, so it must
 /// never change.
 pub const WINDOW: &str = "Salus.Archive";
 const READER: &str = "Salus.Reader";
+const GARMIN: &str = "Salus.Garmin";
 
 pub struct WindowsDesk {
     reader: PathBuf,
@@ -63,6 +66,7 @@ impl Desk for Arc<WindowsDesk> {
             memory: Some(1 << 30),
             children: false,
             environment: false,
+            network: false,
             time: Duration::from_secs(60),
             max_output: 100 << 20,
         };
@@ -113,6 +117,40 @@ impl Desk for Arc<WindowsDesk> {
     fn open_site(&self, address: &str) -> Result<(), Trouble> {
         open(address.as_ref())
     }
+
+    fn keep_key(&self, key: &str) -> Result<(), Trouble> {
+        credential::keep(key)
+    }
+
+    fn key(&self) -> Result<Zeroizing<String>, Trouble> {
+        credential::read()
+    }
+
+    fn forget_key(&self) -> Result<(), Trouble> {
+        credential::forget()
+    }
+
+    fn connect(&self, order: &[u8]) -> Result<Vec<u8>, Trouble> {
+        let spec = Spec {
+            exe: &self.reader.with_file_name("salus-garmin.exe"),
+            args: vec![],
+            container: Some(GARMIN),
+            memory: Some(512 << 20),
+            children: false,
+            environment: false,
+            network: true,
+            // The connector stops earlier by itself.
+            time: Duration::from_secs(400),
+            max_output: 200 << 20,
+        };
+        let outcome = salus_sandbox::run(spec, order.to_vec()).map_err(|_| Trouble::Failed)?;
+        match outcome.end {
+            End::Exited(0) => Ok(outcome.output),
+            End::Exited(_) => Err(Trouble::Failed),
+            End::TimedOut => Err(Trouble::Offline),
+            End::TooMuchOutput => Err(Trouble::OddAnswer),
+        }
+    }
 }
 
 /// Opens a folder or an https address, both checked by the broker, the way a
@@ -152,6 +190,7 @@ pub fn run(program: &Path) -> Result<(), String> {
         // The web view is made of several programs.
         children: true,
         environment: true,
+        network: false,
         time: Duration::MAX,
         max_output: 0,
     };

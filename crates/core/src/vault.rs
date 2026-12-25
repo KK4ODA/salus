@@ -1,7 +1,7 @@
 //! Readable copies: names and lists for the Cryptomator vault and for a full
 //! export. Both can be used without Salus.
 
-use crate::{fault::Result, store::fingerprint};
+use crate::{fault::Result, garmin::unit_sql, store::fingerprint};
 use rusqlite::{params, types::ValueRef, Connection};
 
 /// Names that Windows and Cryptomator accept everywhere.
@@ -172,6 +172,31 @@ pub fn lists(db: &Connection, copies: &[(i64, String)]) -> Result<Vec<(&'static 
                    m.reply_on, m.reply_note, r.title AS reply
                  FROM message m LEFT JOIN document r ON r.id = m.reply_id ORDER BY m.id",
             )?,
+        ),
+        (
+            "measurements.csv",
+            csv(
+                db,
+                &format!(
+                    "SELECT r.day, r.metric AS measurement, r.value, {} AS unit, r.maker,
+                       CASE c.source WHEN 'api' THEN 'connection' ELSE 'account export' END AS source,
+                       r.known_at
+                     FROM reading r JOIN record c ON c.id = r.record_id ORDER BY r.day, r.metric",
+                    unit_sql()
+                ),
+            )?,
+        ),
+        (
+            "exercise.csv",
+            csv(
+                db,
+                "SELECT day, time, what, seconds, metres, heart_avg, heart_max, maker, known_at FROM session
+                 ORDER BY day, time",
+            )?,
+        ),
+        (
+            "events.csv",
+            csv(db, "SELECT day, text, added_at FROM mark ORDER BY day, id")?,
         ),
         (
             "details-history.csv",

@@ -6,9 +6,12 @@
 //! a Windows dialog, or a token for a file that they picked. A window that has
 //! been taken over therefore cannot ask for a file of its choice.
 
+mod connector;
 mod wire;
 
 use serde::{Deserialize, Serialize};
+
+pub use connector::{Kind, Order, Part, Report, Token, Want, MOST_WANTS};
 pub use wire::{serve, Event, Pipe};
 
 /// Files travel in pieces of this size.
@@ -74,6 +77,8 @@ pub enum Ask {
     PickNote,
     PickBackup,
     PickCalendar,
+    /// The ZIP file that Garmin makes of a whole account.
+    PickGarminExport,
     PickPlace {
         place: Place,
     },
@@ -145,6 +150,13 @@ pub enum Ask {
         media: Media,
         task: Task,
     },
+    /// Gives the attached Garmin key to Windows to keep. Nothing can ask for it back.
+    KeepGarminKey,
+    ForgetGarminKey,
+    /// Has the connector fetch measurements.
+    Garmin {
+        wants: Vec<Want>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,6 +180,11 @@ pub enum Answer {
     /// The attachment is a PNG picture.
     Picture {
         pages: u32,
+    },
+    /// The attachment is a list of [`Part`]s, in the order of the wants.
+    Garmin {
+        /// Why the list is shorter than the wants.
+        stopped: Option<Trouble>,
     },
 }
 
@@ -197,6 +214,16 @@ pub enum Trouble {
     VaultPassword,
     VaultProgram,
     VaultBusy,
+    /// Windows keeps no Garmin key for this person.
+    NoKey,
+    KeyRejected,
+    /// Garmin could not be reached.
+    Offline,
+    /// Garmin asked for a longer pause.
+    Paused,
+    /// Garmin answered something that is no answer.
+    OddAnswer,
+    GarminBusy,
     Lost,
     Failed,
 }

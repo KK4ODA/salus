@@ -40,6 +40,7 @@ fn start(args: &[&str], input: Vec<u8>, isolated: bool, time: Duration) -> Outco
         memory: isolated.then_some(MEMORY),
         children: !isolated,
         environment: false,
+        network: false,
         time,
         max_output: 4 << 20,
     };

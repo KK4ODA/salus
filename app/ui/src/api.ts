@@ -273,6 +273,7 @@ export interface Dashboard {
   backup: { chosen: boolean; last: Backup | null; late: boolean };
   drive: { chosen: boolean; last: Backup | null; late: boolean };
   vault: { chosen: boolean; filled_at: string | null; waiting: number };
+  garmin: Connection;
   recent: Line[];
   years: { year: string; count: number }[];
   visits: Visit[];
@@ -289,6 +290,8 @@ export interface Settings {
   clipboard_seconds: number;
   your_name: string;
   update_template: string;
+  garmin_hours: number;
+  garmin_recheck_days: number;
 }
 export interface Privacy {
   encrypted: boolean;
@@ -306,3 +309,95 @@ export interface PickedFile {
   changed: number;
 }
 export type Imported = { result: "new" | "same"; document: number };
+
+export type Kind = "daily" | "sleep" | "hrv" | "weight" | "vo2max" | "exercise";
+export interface Connection {
+  connected_at: string | null;
+  key_ends: string | null;
+  /** Days until the key ends. */
+  key_days: number | null;
+  key_soon: boolean;
+  /** 0 when only the person starts it. */
+  hours: number;
+  recheck_days: number;
+  from: string | null;
+  ok_at: string | null;
+  try_at: string | null;
+  trouble: string | null;
+  refused: Kind[];
+}
+export interface Garmin {
+  connection: Connection;
+  coverage: {
+    metric: string;
+    first: string;
+    last: string;
+    days: number;
+    span: number;
+    from_api: number;
+    gap: { from: string; to: string; days: number } | null;
+  }[];
+  sessions: number;
+  changed: number;
+  files: number;
+  imported_at: string | null;
+}
+export interface Kept {
+  added: number;
+  changed: number;
+  odd: number;
+}
+export interface PickedExport {
+  file: PickedFile;
+  inside: { files: number; others: number };
+}
+/** One file of the export. Null after the last one. */
+export type ExportStep = { Read: Kept } | "Known" | "Unreadable" | null;
+export interface SyncStep {
+  began: string;
+  left: number;
+  kept: Kept;
+  stopped: string | null;
+}
+
+/** Day, value, whether it came through the connection, and what Garmin said before. */
+export type Value = [string, number, boolean, number | null];
+export interface Mean {
+  value: number | null;
+  days: number;
+}
+export interface Metric {
+  metric: string;
+  values: Value[];
+  averages: [string, number][];
+  latest: { day: string; value: number };
+  week: Mean;
+  usual: { low: number; middle: number; high: number; days: number } | null;
+}
+export interface Session {
+  day: string;
+  time: string;
+  what: string;
+  seconds: number | null;
+  metres: number | null;
+  heart_avg: number | null;
+  heart_max: number | null;
+}
+export interface Happening {
+  source: "visit" | "document" | "mark";
+  id: number;
+  day: string;
+  text: string;
+}
+export interface Trends {
+  metrics: Metric[];
+  sessions: Session[];
+  events: Happening[];
+}
+export interface Comparison {
+  first: string;
+  last: string;
+  after_days: number;
+  metrics: { metric: string; enough: boolean; before: Mean; after: Mean }[];
+  events: Happening[];
+}

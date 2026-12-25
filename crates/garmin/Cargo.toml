@@ -1,0 +1,20 @@
+[package]
+name = "salus-garmin"
+description = "Fetches measurements from Garmin, in a process that has the network and nothing else"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+salus-link.workspace = true
+serde_json.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Not used here. It lets the TLS library build without an assembler.
+aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
+
+[dev-dependencies]
+tiny_http = "0.12"

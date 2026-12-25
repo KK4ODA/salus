@@ -1,5 +1,5 @@
-//! Starts programs in a Windows AppContainer: no network, no files of the user,
-//! nothing but a pipe in and a pipe out.
+//! Starts programs in a Windows AppContainer: no files of the user, no network
+//! unless the program is a connector, nothing but a pipe in and a pipe out.
 #![cfg(windows)]
 
 use std::{
@@ -25,7 +25,7 @@ use windows::{
                 CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
                 GetAppContainerFolderPath,
             },
-            PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+            PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
         },
         System::{Com::CoTaskMemFree, JobObjects::*, Pipes::CreatePipe, Threading::*},
     },
@@ -42,6 +42,9 @@ pub struct Spec<'a> {
     pub children: bool,
     /// Whether the program sees the user's environment variables.
     pub environment: bool,
+    /// Whether the container may open connections to the internet. Never for a
+    /// program that holds records.
+    pub network: bool,
     pub time: Duration,
     pub max_output: usize,
 }
@@ -112,6 +115,26 @@ pub fn container_folder(name: &str) -> Result<PathBuf> {
             text.0 as *mut c_void,
         )));
         path.map_err(|_| Error::from_hresult(E_UNEXPECTED))
+    }
+}
+
+/// What Windows calls `internetClient`: outgoing connections to the internet, but
+/// none to this PC or the local network, and none coming in.
+fn internet() -> Result<LocalSid> {
+    use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
+    let mut sid = PSID::default();
+    unsafe { ConvertStringSidToSidW(windows::core::w!("S-1-15-3-1"), &mut sid)? };
+    Ok(LocalSid(sid))
+}
+
+struct LocalSid(PSID);
+
+impl Drop for LocalSid {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::{LocalFree, HLOCAL};
+        unsafe {
+            LocalFree(Some(HLOCAL(self.0 .0)));
+        }
     }
 }
 
@@ -285,8 +308,18 @@ impl Running {
 /// Starts the program and returns its two pipes.
 pub fn start(spec: &Spec) -> Result<(Running, File, File)> {
     let sid = spec.container.map(container_sid).transpose()?;
+    let internet = spec.network.then(internet).transpose()?;
+    const SE_GROUP_ENABLED: u32 = 4;
+    let mut granted = internet.as_ref().map(|i| SID_AND_ATTRIBUTES {
+        Sid: i.0,
+        Attributes: SE_GROUP_ENABLED,
+    });
     let capabilities = sid.as_ref().map(|s| SECURITY_CAPABILITIES {
         AppContainerSid: s.0,
+        CapabilityCount: granted.is_some() as u32,
+        Capabilities: granted
+            .as_mut()
+            .map_or(std::ptr::null_mut(), |g| g as *mut _),
         ..Default::default()
     });
     let (to_program, stdin) = pipe(true)?;

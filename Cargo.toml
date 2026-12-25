@@ -1,11 +1,11 @@
 [workspace]
-members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/dev", "crates/sandbox", "app"]
-default-members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/dev"]
+members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/garmin", "crates/dev", "crates/sandbox", "app"]
+default-members = ["crates/link", "crates/core", "crates/helper", "crates/reader", "crates/garmin", "crates/dev"]
 
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 salus-link = { path = "crates/link" }
 salus-core = { path = "crates/core" }
+salus-garmin = { path = "crates/garmin" }
 salus-helper = { path = "crates/helper" }
 salus-sandbox = { path = "crates/sandbox" }
 serde = { version = "1", features = ["derive"] }
