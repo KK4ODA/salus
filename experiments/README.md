@@ -7,7 +7,7 @@ push to an `experiments/` branch. The linked code is a test, not the application
 |---|---|---|
 | 1 | [Block the main app's network](#1-network) | Works in an AppContainer. A firewall rule alone does not |
 | 2 | [Read a hostile PDF in the restricted program](#2-hostile-pdf) | Works. 12 hostile files handled, 14 of 14 attack attempts refused |
-| 3 | [Fill and lock a Cryptomator vault](#3-cryptomator-vault) | Works, with a limit on locking |
+| 3 | [Fill and lock a Cryptomator vault](#3-cryptomator-vault) | Works. Survived 20 of 20 forced crashes on Windows |
 | 4 | Fetch data from Epic's public test patients | Not run. Needs an Epic app registration |
 | 5 | [Garmin connector against a made-up server](#5-garmin-connector) | 14 of 14 tests pass. A real key has not been tried |
 | 6 | [Signed installer in GitHub Actions](#6-installer) | Works with a test certificate. A release needs a public one |
@@ -66,13 +66,17 @@ program at a random moment. The vault opened after all 60 kills, and no finished
 when it next opens the vault.
 
 `windows/vault/` repeats this on Windows with Cryptomator's command line program 0.7.1 and WinFsp.
-The vault opens in under two seconds. After 8 kills, all 77 finished files were whole and the drive
-disappeared at once each time. Windows also ends Cryptomator if Salus ends, by design.
+The vault opens in about 1.6 seconds and locks at once, also while another program reads a file in
+it. After 20 kills, all 229 finished files were whole, and the drive disappeared at once each time.
 
-**Limit on locking:** the vault does not lock while another program has one of its files open.
-Salus must say so and offer to force it.
+**Second design change:** a crash can leave an encrypted file with nothing in it, which Cryptomator
+cannot read, replace or delete. Salus removes these before it opens the vault. They hold no data,
+because even an empty document has a header.
 
-**For the owner:** Cryptomator's desktop app has no controls for other programs that I found, so
+Cryptomator is set up to end when Salus ends, so that the vault does not stay open. A crash of Salus
+itself was not tested.
+
+**To install:** Cryptomator's desktop app has no controls for other programs that I found, so
 automatic filling needs its separate command line program and WinFsp installed as well.
 
 Not tested: a power cut, and Dropbox syncing.
