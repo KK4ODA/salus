@@ -5,30 +5,47 @@
 > [!IMPORTANT]
 > **Salus does not provide medical advice and must not be relied upon in an emergency.** It is not a substitute for professional medical judgment, diagnosis, or treatment, and the information it shows may be incomplete or wrong. Check anything important against the original record. Read the full [Medical and Software Disclaimer](DISCLAIMER.md) before using Salus.
 
-Salus is a planned personal health records application for Windows. It is meant to bring medical records, test results, appointments, notes, and wearable data together in one encrypted archive on your own computer.
+Salus is a personal health records application for Windows. It brings medical records into one encrypted archive on your own computer.
 
-## Status
+![The Salus inbox with a visit summary, and beside it the details that Salus read from it. All records shown are invented.](docs/pictures/inbox.png)
 
-Salus is in the design stage. There is no application to download or install yet, and everything below describes what is planned.
+## What version 0.1 does
 
-## Planned features
+- **Import.** PDF files, photos, plain text and records in XML, chosen by hand or from a folder that Salus watches. Other files are kept, but not shown.
+- **File.** Salus proposes a title, date, kind and person with fixed rules, and shows the words it read them from. You decide.
+- **Search.** Finds words on every page that has text.
+- **Care team and visits.** Read from one Obsidian note after you have reviewed it, or entered by hand. One person can be your primary care physician.
+- **Back up and restore.** One encrypted file a day, opened again and checked each time.
+- **Readable copies.** Filed originals go into a Cryptomator vault that you own, and can be opened without Salus.
+- **Lock.** With a password, after ten minutes without use, and when Windows locks or sleeps.
 
-- **Medical archive:** import and search medical documents, with every extracted result linked to its original source.
-- **Care coordination:** track doctors, appointments, and follow-ups, and prepare updates for a primary care physician.
-- **Wearable data:** view Garmin measurements alongside clinical history.
-- **Patient portals:** bring in records from portals where they allow it.
+It does not read words in scans and photos, draw charts of results, or connect to portals, mail, calendars or Garmin. [The roadmap](docs/roadmap.md) says what comes next.
 
-The first release will cover the archive. Care coordination, Garmin, and portals are planned to follow in that order.
+## Installing
 
-## Privacy by design
+Salus needs Windows 10 or 11, 64-bit. There is no public release yet: the installer is not signed, so Windows warns about it. Each run of the [checks](../../actions/workflows/checks.yml) builds one, attached at the bottom of its page as *Salus installer, not signed*.
 
-These are requirements for the application:
+[The guide](docs/guide.md) covers the first run, backups and the Cryptomator vault.
 
-- Medical documents are processed, indexed, and searched on your computer.
-- Medical information is never sent to a cloud AI service. Any AI feature is optional and runs locally.
-- Databases and document archives are encrypted.
-- There is no telemetry, usage tracking, or remote crash reporting.
-- Network access is limited to the services you connect, and an offline mode turns it off.
+## Privacy
+
+- Records are read, indexed and searched on your computer, in a program that Windows keeps off the network.
+- No AI service, no telemetry, no crash reports, no update check. This version has no part that goes online.
+- The archive, its backups and the vault are encrypted.
+
+[PRIVACY.md](PRIVACY.md) says what is stored where. [SECURITY.md](SECURITY.md) says what Salus protects against, what it does not, and how each claim is tested.
+
+## Building
+
+You need Rust, Node 22, and on Windows Visual Studio's C++ tools and Strawberry Perl.
+
+| To do | Run |
+|---|---|
+| Test the archive | `cargo test`, with `libpdfium.so` from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) in `target/debug` |
+| Work on the window without Windows | `npm ci && npm run build` in `app/ui`, then `cargo run -p salus-dev -- /tmp/invented app/ui/dist 4700` |
+| Build the installer, on Windows | `app/build.ps1` |
+
+[How it is built](docs/architecture.md), [how it looks](docs/design.md), and [why](docs/adr/README.md).
 
 ## Contributing
 

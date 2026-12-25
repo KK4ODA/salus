@@ -84,6 +84,19 @@ fn sweep(path: &Path, root: &Path) {
     }
 }
 
+/// Backups that a crash or a pulled cable cut short. A young one may still be in
+/// the making on another PC that shares the folder.
+fn clear_unfinished(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let age = entry.metadata().and_then(|d| d.modified());
+        let old = age.is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 86_400));
+        if name.ends_with(".salusbackup.part") && old {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 impl<D: Desk> Broker<D> {
     pub fn new(desk: D, file: PathBuf) -> Self {
         let places = fs::read(&file)
@@ -294,7 +307,13 @@ impl<D: Desk> Host for Broker<D> {
                 Ok((Answer::Token { token }, vec![]))
             }
             Ask::ReadPiece { token, offset } => self.read(token, offset),
-            Ask::Create { place, name } => self.start(self.target(place, &name)?),
+            Ask::Create { place, name } => {
+                let to = self.target(place, &name)?;
+                if matches!(place, Place::Backup | Place::Drive) {
+                    clear_unfinished(self.state().folder(place)?);
+                }
+                self.start(to)
+            }
             Ask::SaveAs { name } => {
                 let to = self
                     .desk

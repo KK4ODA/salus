@@ -8,7 +8,9 @@
 #[cfg(all(windows, feature = "attack"))]
 mod attack;
 
-use image::{codecs::png::PngEncoder, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits};
+use image::{
+    codecs::png::PngEncoder, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits,
+};
 use pdfium_render::prelude::*;
 use std::io::{Cursor, Read, Write};
 
@@ -25,7 +27,9 @@ type Result<T> = std::result::Result<T, Wrong>;
 impl From<PdfiumError> for Wrong {
     fn from(e: PdfiumError) -> Self {
         match e {
-            PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => Wrong::Protected,
+            PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
+                Wrong::Protected
+            }
             _ => Wrong::Damaged,
         }
     }
@@ -71,13 +75,20 @@ fn answer(pages: u32, picture: &DynamicImage) -> Result<Vec<u8>> {
     let mut out = pages.to_le_bytes().to_vec();
     let rgb = picture.to_rgb8();
     PngEncoder::new(&mut out)
-        .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+        .write_image(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            ExtendedColorType::Rgb8,
+        )
         .map_err(|_| Wrong::Damaged)?;
     Ok(out)
 }
 
 fn picture(bytes: &[u8]) -> Result<DynamicImage> {
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| Wrong::Damaged)?;
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| Wrong::Damaged)?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(400 << 20);
     limits.max_image_width = Some(30_000);
@@ -92,7 +103,9 @@ fn picture(bytes: &[u8]) -> Result<DynamicImage> {
 }
 
 fn library() -> Result<Pdfium> {
-    let folder = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.to_path_buf()));
     let name = Pdfium::pdfium_platform_library_name_at_path(&folder.ok_or(Wrong::Damaged)?);
     match Pdfium::bind_to_library(name) {
         Ok(library) => Ok(Pdfium::new(library)),
@@ -107,7 +120,11 @@ fn pdf_text(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut pages = Vec::new();
     for page in document.pages().iter().take(MOST_PAGES) {
         let text = page.text()?.all();
-        let clean: String = text.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || *c == '\n').collect();
+        let clean: String = text
+            .replace("\r\n", "\n")
+            .chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .collect();
         pages.push(clean);
     }
     if pages.is_empty() {
@@ -119,8 +136,12 @@ fn pdf_text(bytes: &[u8]) -> Result<Vec<u8>> {
 fn pdf_page(bytes: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
     let library = library()?;
     let document = library.load_pdf_from_byte_slice(bytes, None)?;
-    let page = document.pages().get(number.try_into().map_err(|_| Wrong::Damaged)?)?;
-    let config = PdfRenderConfig::new().set_target_width(width as i32).set_maximum_height(TALLEST as i32);
+    let page = document
+        .pages()
+        .get(number.try_into().map_err(|_| Wrong::Damaged)?)?;
+    let config = PdfRenderConfig::new()
+        .set_target_width(width as i32)
+        .set_maximum_height(TALLEST as i32);
     let drawn = page.render_with_config(&config)?;
     let (w, h) = (drawn.width() as u32, drawn.height() as u32);
     let picture = image::RgbaImage::from_raw(w, h, drawn.as_rgba_bytes()).ok_or(Wrong::Damaged)?;

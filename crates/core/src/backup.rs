@@ -39,7 +39,7 @@ impl Scratch {
     pub fn new(folder: &Path, name: &str) -> Result<Self> {
         let path = folder.join(name);
         match fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(Scratch(path)),
         }
     }

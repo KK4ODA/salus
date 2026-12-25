@@ -4,6 +4,8 @@
 
 mod broker;
 mod names;
+#[cfg(windows)]
+pub mod windows;
 
 pub use broker::Broker;
 

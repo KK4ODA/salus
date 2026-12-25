@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window",
+  "description": "The window may hear that Salus has locked. Its own two commands need no entry.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen"]
+}

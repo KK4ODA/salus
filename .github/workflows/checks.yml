@@ -1,0 +1,114 @@
+name: Checks
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The library that draws PDF pages, pinned by content.
+  PDFIUM: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8230
+  PDFIUM_LINUX: c6574db9540041abed514ec5ab51a764a281b9c36bee764b81397ac39ead63a8
+  PDFIUM_WINDOWS: 87e9e231c61305fb571cd18e2fa19f9d95a2f3604bd2214a82153da9bfaebdfa
+
+jobs:
+  archive:
+    name: Archive and window
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the style
+        run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+      - name: Build, with PDFium beside the reader
+        run: |
+          cargo build
+          curl -sSfL -o "$RUNNER_TEMP/pdfium.tgz" "$PDFIUM/pdfium-linux-x64.tgz"
+          echo "$PDFIUM_LINUX  $RUNNER_TEMP/pdfium.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/pdfium.tgz" -C target/debug --strip-components=1 lib/libpdfium.so
+      - name: Test the archive
+        run: cargo test
+      - name: Build the window
+        working-directory: app/ui
+        run: npm ci && npm run build
+      - name: Walk through the window
+        working-directory: app/ui
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+          node --test --test-reporter=spec tests/window.test.mjs
+
+  windows:
+    name: Installed on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+      - name: Get PDFium
+        run: |
+          curl.exe -sSfL -o "$env:RUNNER_TEMP/pdfium.tgz" "$env:PDFIUM/pdfium-win-x64.tgz"
+          if ((Get-FileHash "$env:RUNNER_TEMP/pdfium.tgz").Hash -ne $env:PDFIUM_WINDOWS) { throw 'PDFium has changed' }
+          mkdir "$env:RUNNER_TEMP/pdfium" | Out-Null
+          tar -xzf "$env:RUNNER_TEMP/pdfium.tgz" -C "$env:RUNNER_TEMP/pdfium"
+          "PDFIUM_LIBRARY=$env:RUNNER_TEMP\pdfium\bin\pdfium.dll" >> $env:GITHUB_ENV
+      - name: Attack the document reader
+        run: |
+          cargo build -p salus-reader --features attack --target-dir target/attack
+          $env:SALUS_READER = (Resolve-Path target/attack/debug/salus-reader.exe).Path
+          cargo test -p salus-helper --test reader -- --nocapture --test-threads=1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Get Cryptomator's command line program and WinFsp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          choco install winfsp -y --no-progress | Select-Object -Last 3
+          gh release download --repo cryptomator/cli --pattern '*win*.zip' --dir "$env:RUNNER_TEMP/cli"
+          Expand-Archive "$env:RUNNER_TEMP/cli/*.zip" "$env:RUNNER_TEMP/cli"
+          $cli = Get-ChildItem "$env:RUNNER_TEMP/cli" -Recurse -Filter cryptomator-cli.exe | Select-Object -First 1
+          "CRYPTOMATOR_CLI=$($cli.FullName)" >> $env:GITHUB_ENV
+      - name: Make two empty vaults
+        working-directory: tests/windows
+        run: |
+          mvn -q -B dependency:copy-dependencies "-DoutputDirectory=lib"
+          javac -cp 'lib/*' -d out NewVault.java
+          java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault" made-up-password
+          java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault-app" made-up-password
+      - name: Open, fill and lock a real vault
+        env:
+          TEST_VAULT: ${{ runner.temp }}\vault
+        run: cargo test -p salus-helper --test cryptomator -- --nocapture
+      - name: Build the installer
+        run: ./app/build.ps1
+      - name: Install Salus and use it
+        env:
+          TEST_VAULT: ${{ runner.temp }}\vault-app
+        run: ./tests/windows/installed.ps1 -Setup (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Salus installer, not signed
+          path: target/release/bundle/nsis/*-setup.exe
