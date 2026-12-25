@@ -35,6 +35,10 @@ pub struct OpenVault {
     drive: PathBuf,
 }
 
+unsafe extern "system" fn stay(_: u32) -> windows::core::BOOL {
+    true.into()
+}
+
 struct Group(HANDLE);
 
 impl Group {
@@ -104,8 +108,9 @@ impl OpenVault {
         unsafe {
             let _ = FreeConsole();
             AttachConsole(self.program.id())?;
-            // Salus must not stop itself with the same signal.
-            SetConsoleCtrlHandler(None, true)?;
+            // Salus must not stop itself with the same signal. Telling Windows to
+            // ignore it would pass on to the next Cryptomator, which then never locks.
+            SetConsoleCtrlHandler(Some(stay), true)?;
             let sent = GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
             let _ = FreeConsole();
             sent?;

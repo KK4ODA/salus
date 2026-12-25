@@ -134,6 +134,10 @@ fn fills_locks_and_survives_crashes() {
     let mut vault = open();
     leftovers += check(&folder, finished);
     println!("{finished} finished files are whole, {leftovers} unfinished ones were removed");
+    assert!(vault.lock(WAIT).unwrap(), "locks after a crash too");
+    vault.kill().unwrap();
+
+    let mut vault = open();
     let held = fs::File::open(folder.join("0.pdf")).unwrap();
     println!(
         "locks while another program reads a file: {}",
