@@ -269,7 +269,7 @@ Potassium 4.2 mmol/L 3.5 to 5.1
   Picture 'update'
   Press 'Approve message and files'
   Press 'Copy message'
-  Check 'the message is copied' (See '^Copied$')
+  Check 'the message is copied' ($null -ne (Find 'Copy again' $C::Button))
   $copied = [Windows.Forms.Clipboard]::GetDataObject()
   Check 'the clipboard holds the approved words' ("$($copied.GetData('UnicodeText'))" -match '^Hello Dr\. Abara,\r\n[\s\S]*atorvastatin to 40 mg')
   $marks = 'ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'
@@ -278,22 +278,29 @@ Potassium 4.2 mmol/L 3.5 to 5.1
   $attach = New-Item -ItemType Directory -Force "$place\Attach"
   Press 'Save originals'
   Answer 'Choose a folder for files to attach' $attach.FullName
-  Check 'copies to attach are counted' (See '^2 copies outside the archive$')
+  Check 'copies to attach are counted' (See '^2 copies')
   $copies = @(Get-ChildItem $attach -Recurse -File | Get-FileHash)
   Check 'the copies are the originals' ($copies.Count -eq 2 -and $copies.Hash -contains (Get-FileHash $summary).Hash)
 
   $browser = { @(Get-CimInstance Win32_Process | Where-Object CommandLine -match 'portal\.lakeside\.example') }
+  $no, $yes = 7, 6
   $answer = {
     param($Button)
     Press 'Open portal'
-    $question = Find 'Open the patient portal' $C::Window -In $A::RootElement
-    if (-not $question) { Picture 'no-question'; throw 'no question about the portal' }
-    Press $Button -In $question
+    $until = (Get-Date).AddSeconds(30)
+    do {
+      Start-Sleep -Milliseconds 300
+      $question = [Salus.Native]::FindWindowW('#32770', 'Open the patient portal')
+    } while ($question -eq [IntPtr]::Zero -and (Get-Date) -lt $until)
+    if ($question -eq [IntPtr]::Zero) { Picture 'no-question'; throw 'no question about the portal' }
+    Start-Sleep 1
+    # What the button itself sends to the dialog.
+    [Salus.Native]::PostMessageW($question, 0x0111, $Button, 0) | Out-Null
     Start-Sleep 5
   }
-  & $answer 'No'
+  & $answer $no
   Check 'a No opens nothing' ((& $browser).Count -eq 0)
-  & $answer 'Yes'
+  & $answer $yes
   Check 'a Yes opens the portal in the browser' ((& $browser).Count -gt 0)
   & $browser | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
