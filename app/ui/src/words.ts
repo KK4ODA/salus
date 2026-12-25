@@ -35,9 +35,19 @@ const faults: Record<string, string> = {
   vault_password: "Cryptomator did not accept the vault password.",
   vault_program: "Cryptomator could not open the vault. Check that WinFsp is installed.",
   vault_busy: "Salus is still working on another copy. Try again in a moment.",
+  not_an_export: "Salus finds no Garmin measurements in this file. Choose the ZIP file from Garmin, not a file from inside it.",
+  no_key: "Windows keeps no Garmin key for Salus. Connect again with a key.",
+  key_rejected: "Garmin did not accept the key. It has ended, was deleted, or is not complete.",
+  offline: "Garmin could not be reached.",
+  paused: "Garmin asked Salus to wait. Salus tries again later.",
+  odd_answer: "Garmin answered in a way that Salus does not understand. What you have is unchanged.",
+  garmin_busy: "Salus is still fetching from Garmin.",
   lost: "Salus lost a part of itself. Close it and open it again.",
   failed: "That did not work. Try again.",
 };
+
+/** The sentence for a code. */
+export const explainCode = (code: string) => faults[code] ?? faults.failed!;
 
 /** The sentence for an error. Empty when the person cancelled a dialog. */
 export function explain(error: unknown): string {
@@ -89,11 +99,18 @@ export const events: Record<string, string> = {
   vault_failed: "Vault copy failed",
   portal_opened: "Patient portal opened in your browser",
   attachments_saved: "Files to attach saved outside Salus, not encrypted",
+  garmin_connected: "Garmin key added",
+  garmin_disconnected: "Garmin key removed",
+  garmin_synced: "Garmin measurements fetched",
+  garmin_failed: "Garmin fetch stopped early",
+  garmin_imported: "Garmin export read",
+  garmin_removed: "All Garmin measurements removed",
   exported: "Everything exported, not encrypted",
   original_saved: "A document saved outside Salus, not encrypted",
 };
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const monthName = (n: number) => months[n]!;
 /** `2026-11-19` as 19 Nov 2026. A date has no time zone, so none is applied. */
 export function day(iso: string | null | undefined): string {
   const [y, m, d] = (iso ?? "").split("-").map(Number);

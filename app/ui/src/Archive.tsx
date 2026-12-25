@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, Fault, type Dashboard as Overview, type Imported, type PickedFile, type Settings, type State } from "./api";
+import { useGarmin } from "./garmin";
 import { Mark, ShellContext, type Where } from "./parts";
 import { Backups } from "./pages/Backups";
 import { Dashboard } from "./pages/Dashboard";
+import { Garmin } from "./pages/Garmin";
 import { Inbox } from "./pages/Inbox";
 import { Library } from "./pages/Library";
 import { People } from "./pages/People";
 import { Privacy } from "./pages/Privacy";
+import { Trends } from "./pages/Trends";
 import { UpdatePage } from "./pages/Update";
 import { Updates } from "./pages/Updates";
 import { Visits } from "./pages/Visits";
@@ -17,9 +20,12 @@ const places: [string, [Where["page"], string][]][] = [
   ["Overview", [["dashboard", "Dashboard"], ["inbox", "Inbox"]]],
   ["Records", [["library", "Document library"], ["visits", "Visits"]]],
   ["Healthcare", [["people", "Care team"], ["updates", "Care coordination"]]],
+  ["Wearable", [["trends", "Health trends"], ["garmin", "Garmin"]]],
   ["System", [["archive", "Backup and archive"], ["privacy", "Privacy and security"]]],
 ];
+/** Alt 1 to 9, then Alt 0. */
 const order = places.flatMap(([, all]) => all.map(([page]) => page));
+const placeOf = (key: string) => (/^[0-9]$/.test(key) ? order[(Number(key) + 9) % 10] : undefined);
 
 export function Archive({ state, onLock }: { state: State; onLock(): void }) {
   const [where, setWhere] = useState<Where>({ page: "dashboard" });
@@ -52,6 +58,8 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
     main.current?.focus();
   }, []);
 
+  const { readExport, fetchNow, fetchQuietly } = useGarmin({ tell, fail, changed, setWorking });
+
   const bring = useCallback(
     async (files: PickedFile[], fromFolder: boolean) => {
       let added = 0;
@@ -82,7 +90,7 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
   );
 
   const importFiles = useCallback(async () => {
-    if (busy.current) return tell("Salus is still working on the last files.");
+    if (busy.current) return tell("Salus is still working. Try again in a moment.");
     busy.current = true;
     try {
       const added = await bring(await call<PickedFile[]>("pick_documents"), false);
@@ -101,7 +109,7 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
       if (busy.current) return;
       busy.current = true;
       try {
-        const due = await call<{ backup: boolean; vault: boolean; import: boolean }>("due");
+        const due = await call<{ backup: boolean; vault: boolean; import: boolean; garmin: boolean }>("due");
         if (due.import) {
           const files = await call<PickedFile[]>("scan_import_folder");
           if (files.length) await bring(files, true);
@@ -117,6 +125,12 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
           await call("fill_vault");
           changed();
         }
+        if (due.garmin) {
+          // Files of the person can go first while Garmin answers.
+          busy.current = false;
+          setWorking("");
+          await fetchQuietly();
+        }
       } catch (e) {
         fail(e);
       } finally {
@@ -128,7 +142,7 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
     void look();
     const timer = setInterval(look, 2 * 60_000);
     return () => clearInterval(timer);
-  }, [bring, changed, fail]);
+  }, [bring, changed, fail, fetchQuietly]);
 
   // Tells the core that someone is here, at most every 15 seconds.
   useEffect(() => {
@@ -161,7 +175,7 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
       else if (ctrl && key === "l") lock();
       else if (ctrl && key === "i") void importFiles();
       else if (ctrl && key === "b") setNarrow((n) => !n);
-      else if (e.altKey && !e.ctrlKey && order[Number(e.key) - 1]) go({ page: order[Number(e.key) - 1] } as Where);
+      else if (e.altKey && !e.ctrlKey && placeOf(e.key)) go({ page: placeOf(e.key) } as Where);
       else return;
       e.preventDefault();
     };
@@ -170,8 +184,8 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
   }, [go, importFiles, lock]);
 
   const shell = useMemo(
-    () => ({ go, tell, fail, change, changed, importFiles, importing }),
-    [go, tell, fail, change, changed, importFiles, importing],
+    () => ({ go, tell, fail, change, changed, importFiles, importing, garmin: { readExport, fetchNow } }),
+    [go, tell, fail, change, changed, importFiles, importing, readExport, fetchNow],
   );
   const page = () => {
     switch (where.page) {
@@ -187,6 +201,10 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
         return <People id={where.id} />;
       case "updates":
         return where.id ? <UpdatePage key={where.id} id={where.id} /> : <Updates />;
+      case "trends":
+        return <Trends />;
+      case "garmin":
+        return <Garmin />;
       case "archive":
         return <Backups />;
       case "privacy":
@@ -209,7 +227,7 @@ export function Archive({ state, onLock }: { state: State; onLock(): void }) {
                 <button
                   key={page}
                   aria-current={where.page === page ? "page" : undefined}
-                  title={`Alt ${order.indexOf(page) + 1}`}
+                  title={`Alt ${(order.indexOf(page) + 1) % 10}`}
                   onClick={() => go({ page } as Where)}
                 >
                   {name}

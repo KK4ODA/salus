@@ -905,6 +905,162 @@ td.next {
   margin-left: 20px;
 }
 
+/* Measurements */
+.page.full {
+  max-width: 1280px;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+.bar .field {
+  flex: 0 1 460px;
+  margin: 0;
+}
+.key {
+  color: var(--mute);
+  font-size: 13px;
+}
+.key i {
+  display: inline-block;
+  vertical-align: middle;
+  background: var(--teal);
+}
+.key .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+.key .stroke {
+  width: 18px;
+  height: 2px;
+  margin-left: 14px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.card {
+  display: block;
+  padding: 12px 14px 8px;
+  text-align: left;
+  white-space: normal;
+}
+.card > * {
+  display: block;
+}
+.card b {
+  font-weight: 500;
+}
+.card .now {
+  font-size: 19px;
+  line-height: 1.35;
+}
+.card .chart {
+  margin-top: 8px;
+}
+.chart {
+  position: relative;
+}
+dialog .chart {
+  margin-bottom: 16px;
+}
+.chart svg {
+  display: block;
+  position: absolute;
+}
+.chart text {
+  fill: var(--mute);
+  font-size: 12px;
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.chart .dots {
+  stroke: var(--sage);
+  stroke-linecap: round;
+  fill: none;
+}
+.chart .mean {
+  stroke: var(--teal);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.chart .event line {
+  stroke: var(--edge);
+  stroke-dasharray: 2 3;
+}
+.chart .event path {
+  fill: var(--ink);
+}
+.chart .near line {
+  stroke: var(--edge);
+}
+.chart .near circle {
+  fill: var(--teal);
+  stroke: var(--pane);
+  stroke-width: 2;
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--pane);
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tip > * {
+  display: block;
+}
+dialog .tip {
+  bottom: auto;
+  top: 12px;
+}
+.scroll.tall {
+  height: 280px;
+}
+.scroll.tall th {
+  position: sticky;
+  top: 0;
+  background: var(--pane);
+}
+.compare td:first-child {
+  width: 34%;
+}
+.compare small {
+  display: block;
+}
+.compare tbody th {
+  padding-top: 18px;
+  color: var(--ink);
+  font-weight: 600;
+}
+ol.plain {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+ol.plain li {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.row > .actions input[type="date"] {
+  width: 150px;
+}
+
 /* Tables */
 .scroll {
   overflow: auto;

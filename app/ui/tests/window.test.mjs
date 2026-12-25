@@ -296,6 +296,70 @@ test("backs up, reopens and checks", async () => {
   await look("backups");
 });
 
+test("reads a Garmin export and shows the measurements", async () => {
+  await go("Health trends");
+  await see("No measurements here yet");
+  await press("Set up Garmin");
+  await see("Account export");
+  await look("garmin-first");
+  await answer(join(root, "tests/fixtures/later/garmin-export.zip"));
+  await press("Choose the ZIP file");
+  await see(/^Export read\. [\d,]+ new\.$/);
+  await page.getByRole("cell", { name: "Resting heart rate" }).waitFor();
+  await go("Health trends");
+  await page.getByRole("button", { name: /^Resting heart rate/ }).waitFor();
+  assert.ok((await page.locator(".card .mean").first().getAttribute("d")).length > 500);
+  // The nine days without the watch are a gap in the line.
+  assert.ok((await page.locator(".card .mean").first().getAttribute("d")).split("M").length > 2);
+  await look("trends");
+  await page.getByRole("button", { name: /^Resting heart rate/ }).click();
+  await see("Usual for you");
+  await page.locator("dialog .chart svg").hover({ position: { x: 400, y: 100 } });
+  await see(/7-day mean [\d.]+ bpm/);
+  await look("trend");
+  await press("Show table");
+  await see("Garmin export");
+  await look("trend-table");
+  await press("Close");
+});
+
+test("compares before and after without a verdict", async () => {
+  await press("Mark a day");
+  await page.getByLabel("Day", { exact: true }).fill("2026-11-08");
+  await page.getByLabel("What").fill("New watch");
+  await press("Save");
+  await see("Day marked.");
+  await press("Before and after");
+  await page.getByLabel("Around").selectOption({ label: "8 Nov 2026: New watch (your mark)" });
+  await see("does not show that the event caused it");
+  await page.getByRole("cell", { name: "Resting heart rate" }).waitFor();
+  await look("compare");
+  assert.doesNotMatch(await page.locator("main").innerText(), /better|worse|improv|normal|healthy|warning/i);
+});
+
+test("fetches new days with a key and says when the key fails", async () => {
+  await go("Garmin");
+  await press("Connect", { exact: true });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Key", { exact: true }).fill("a-made-up-key-that-ended");
+  await look("garmin-connect");
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await see("Needs a new key");
+  await look("garmin-key");
+  await go("Dashboard");
+  await see("Garmin needs a new key");
+  await go("Garmin");
+  await press("Enter a new key");
+  await dialog.getByLabel("Key", { exact: true }).fill("made-up-garmin-key-7f3a");
+  await dialog.getByLabel("Last day of the key").fill("2027-11-30");
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await page.getByText("Working", { exact: true }).waitFor({ timeout: 30_000 });
+  // Only the connection knows when the night began.
+  await page.getByRole("cell", { name: "Fell asleep" }).waitFor();
+  await look("garmin");
+  assert.doesNotMatch(await page.content(), /7f3a|Exampletown/);
+});
+
 test("explains its protection and changes settings", async () => {
   await go("Privacy and security");
   await see("Not contained");

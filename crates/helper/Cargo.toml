@@ -10,12 +10,14 @@ publish.workspace = true
 salus-link.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
 salus-sandbox.workspace = true
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Security_Credentials",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Console",

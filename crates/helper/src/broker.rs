@@ -2,7 +2,10 @@ use crate::{
     names::{inside, may_read, may_write, plain_address},
     Desk, Pick,
 };
-use salus_link::{Answer, Ask, Found, Host, Place, PlaceInfo, Reply, Trouble, PIECE};
+use salus_link::{
+    Answer, Ask, Found, Host, Order, Place, PlaceInfo, Reply, Report, Token, Trouble, Want,
+    MOST_WANTS, PIECE,
+};
 use std::{
     collections::{BTreeMap, HashMap},
     fs::{self, File},
@@ -11,6 +14,7 @@ use std::{
     sync::{Mutex, MutexGuard},
     time::UNIX_EPOCH,
 };
+use zeroize::Zeroizing;
 
 struct Writing {
     file: File,
@@ -28,6 +32,8 @@ struct State {
     reading: HashMap<u64, File>,
     writing: HashMap<u64, Writing>,
     last: u64,
+    /// Garmin's access for one day. Never written down, never told to the window.
+    token: Option<Token>,
 }
 
 impl State {
@@ -276,6 +282,25 @@ impl<D: Desk> Broker<D> {
         self.desk.open_site(address)
     }
 
+    /// The window learns what Garmin answered, and never the key or the token.
+    fn garmin(&self, wants: Vec<Want>) -> Reply {
+        if wants.len() > MOST_WANTS || !wants.iter().all(Want::is_plain) {
+            return Err(Trouble::Denied);
+        }
+        let order = Order {
+            key: self.desk.key()?.to_string(),
+            token: self.state().token.clone(),
+            wants,
+        };
+        let order = Zeroizing::new(serde_json::to_vec(&order).map_err(|_| Trouble::Failed)?);
+        let report = Zeroizing::new(self.desk.connect(&order)?);
+        let report: Report = serde_json::from_slice(&report).map_err(|_| Trouble::OddAnswer)?;
+        self.state().token = report.token;
+        let parts = serde_json::to_vec(&report.parts).map_err(|_| Trouble::Failed)?;
+        let stopped = report.stopped;
+        Ok((Answer::Garmin { stopped }, parts))
+    }
+
     fn close_vault(&self) -> Result<(), Trouble> {
         let mut state = self.state();
         let Some(root) = state.vault.take() else {
@@ -296,6 +321,7 @@ impl<D: Desk> Host for Broker<D> {
             Ask::PickNote => self.pick(Pick::Note),
             Ask::PickBackup => self.pick(Pick::Backup),
             Ask::PickCalendar => self.pick(Pick::Calendar),
+            Ask::PickGarminExport => self.pick(Pick::GarminExport),
             Ask::PickPlace { place } => Self::done(self.pick_place(place)),
             Ask::ForgetPlace { place } => {
                 let mut state = self.state();
@@ -431,6 +457,19 @@ impl<D: Desk> Host for Broker<D> {
             }
             Ask::OpenSite { address } => Self::done(self.open_site(&address)),
             Ask::Look { media, task } => self.desk.look(media, task, attachment),
+            Ask::KeepGarminKey => {
+                let key = std::str::from_utf8(attachment).map_err(|_| Trouble::KeyRejected)?;
+                if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+                    return Err(Trouble::KeyRejected);
+                }
+                self.state().token = None;
+                Self::done(self.desk.keep_key(key))
+            }
+            Ask::ForgetGarminKey => {
+                self.state().token = None;
+                Self::done(self.desk.forget_key())
+            }
+            Ask::Garmin { wants } => self.garmin(wants),
         }
     }
 }

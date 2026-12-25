@@ -10,11 +10,11 @@ use std::path::Path;
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use zeroize::Zeroizing;
 
-pub const SCHEMA: i64 = 2;
+pub const SCHEMA: i64 = 3;
 
 /// What turns version 1 into 2, and so on. A new archive takes every step too, so
 /// that old and new ones cannot differ.
-const STEPS: &[&str] = &[include_str!("schema-2.sql")];
+const STEPS: &[&str] = &[include_str!("schema-2.sql"), include_str!("schema-3.sql")];
 
 pub fn now() -> String {
     let now = OffsetDateTime::now_utc();

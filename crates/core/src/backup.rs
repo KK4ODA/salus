@@ -123,6 +123,21 @@ impl<'a> Incoming<'a> {
         incoming.opened = true;
         Ok(incoming)
     }
+
+    /// The place of the next byte.
+    pub fn at(&self) -> u64 {
+        self.offset - (self.piece.len() - self.used) as u64
+    }
+
+    pub fn go(&mut self, to: u64) {
+        let start = self.offset - self.piece.len() as u64;
+        if (start..=self.offset).contains(&to) {
+            self.used = (to - start) as usize;
+        } else {
+            (self.offset, self.used) = (to, 0);
+            self.piece.clear();
+        }
+    }
 }
 
 impl Read for Incoming<'_> {

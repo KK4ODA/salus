@@ -20,6 +20,7 @@
     "licenseFile": "installer/disclaimer.txt",
     "resources": {
       "runtime/salus-reader.exe": "salus-reader.exe",
+      "runtime/salus-garmin.exe": "salus-garmin.exe",
       "runtime/pdfium.dll": "pdfium.dll",
       "runtime/licenses/": "licenses/"
     },

@@ -37,6 +37,8 @@ pub enum Fault {
     NoAddress,
     /// The person's own template lacks something.
     Template,
+    /// Not the ZIP file that Garmin makes of an account.
+    NotAnExport,
 }
 
 pub type Result<T, E = Fault> = std::result::Result<T, E>;
@@ -68,6 +70,7 @@ impl Serialize for Fault {
             Fault::Stale => "stale",
             Fault::NoAddress => "no_address",
             Fault::Template => "template",
+            Fault::NotAnExport => "not_an_export",
         };
         to.serialize_str(code)
     }

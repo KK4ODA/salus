@@ -100,7 +100,7 @@ jobs:
           javac -cp 'lib/*' -d out NewVault.java
           java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault" made-up-password
           java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault-app" made-up-password
-      - name: Copy to the clipboard and clear it
+      - name: Use the clipboard and the Credential Manager
         run: cargo test -p salus-helper --lib
       - name: Open, fill and lock a real vault
         env:

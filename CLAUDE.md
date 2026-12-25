@@ -8,7 +8,7 @@ Salus holds one person's medical records. These rules come from its owner and st
 - Never send medical information to a cloud AI service or any other service, from the app or from a tool.
 - Never put a real record, name, address, key or password in code, tests, issues, commits or logs. This repository is public. Fixtures are invented, see `tests/fixtures/README.md`.
 - Never add telemetry, analytics, crash reporting or an update check.
-- Never give the window, the reader or the helper network access. A later connector is a separate program with its own container.
+- Never give the window, the reader or the helper network access. A connector, such as `crates/garmin`, is a separate program with its own container, and never gets records.
 
 ## Always
 
@@ -28,6 +28,7 @@ Salus holds one person's medical records. These rules come from its owner and st
 | `crates/link` | The questions the window may ask the helper |
 | `crates/helper` | Answers them from outside the container: files, dialogs, vault, reader |
 | `crates/reader` | Reads one PDF or picture where it can do no harm |
+| `crates/garmin` | The connector: asks Garmin, and only Garmin. The one part with network access |
 | `crates/sandbox` | Starts a program in a Windows AppContainer |
 | `crates/dev` | The archive without Windows, for tests and for work on the window |
 | `app` | The program, its installer, and the window in `app/ui` |

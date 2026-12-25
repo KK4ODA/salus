@@ -5,13 +5,14 @@ use crate::{
     backup::{self, Incoming, Scratch},
     calendar, disclaimer, documents,
     fault::{Fault, Result},
+    garmin::{self, export, sync},
     keys::{Key, Keyring, With},
     people, search,
     store::{self, note_event, now, set, setting, unset},
-    updates, vault,
+    trends, updates, vault,
 };
 use rusqlite::{params, Connection};
-use salus_link::{Answer, Ask, Found, Host, Media, Place, Task, Trouble};
+use salus_link::{Answer, Ask, Found, Host, Media, Part, Place, Task, Trouble};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -54,6 +55,8 @@ pub struct Salus {
     picked_backup: Mutex<Option<u64>>,
     /// One long job at a time: a backup, filling the vault, or an export.
     job: Mutex<()>,
+    /// One visit to Garmin at a time.
+    visit: Mutex<()>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +101,7 @@ impl Salus {
             session: Mutex::new(None),
             picked_backup: Mutex::new(None),
             job: Mutex::new(()),
+            visit: Mutex::new(()),
         })
     }
 
@@ -147,7 +151,7 @@ impl Salus {
     pub fn call(&self, name: &str, args: Value) -> Result<Value> {
         if let Some(session) = self.slot().as_mut() {
             // What the window does by itself is not use.
-            if !matches!(name, "state" | "due" | "scan_import_folder") {
+            if !matches!(name, "state" | "due" | "scan_import_folder" | "garmin_sync") {
                 session.touched = Instant::now();
             }
         }
@@ -364,6 +368,50 @@ impl Salus {
             }
             "fill_vault" => self.fill_vault(),
             "export" => self.export(),
+
+            _ if name.starts_with("garmin") => self.garmin(name, args),
+            "trends" => {
+                #[derive(Deserialize)]
+                struct A {
+                    from: String,
+                    to: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| trends::trends(&s.db, &a.from, &a.to))
+            }
+            "compare" => {
+                #[derive(Deserialize)]
+                struct A {
+                    day: String,
+                    span: i64,
+                    today: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| trends::compare(&s.db, &a.day, a.span, &a.today))
+            }
+            "events" => {
+                #[derive(Deserialize)]
+                struct A {
+                    from: String,
+                    to: String,
+                }
+                let a: A = from(args)?;
+                let (from, until) = (updates::day(&a.from)?, updates::day(&a.to)?);
+                self.with(|s| to(trends::events(&s.db, from, until)?))
+            }
+            "save_mark" => {
+                #[derive(Deserialize)]
+                struct A {
+                    day: String,
+                    text: String,
+                }
+                let a: A = from(args)?;
+                self.with(|s| to(trends::save_mark(&s.db, &a.day, &a.text)?))
+            }
+            "remove_mark" => {
+                let Id { id } = from(args)?;
+                self.with(|s| to(trends::remove_mark(&s.db, id)?))
+            }
 
             "privacy" => self.privacy(),
             "settings" => self.with(|s| settings(&s.db)),
@@ -1097,6 +1145,120 @@ impl Salus {
         })
     }
 
+    // ---------- Garmin ----------
+
+    fn garmin(&self, name: &str, args: Value) -> Result<Value> {
+        match name {
+            "garmin" => {}
+            "garmin_pick_export" => {
+                self.with(|_| Ok(()))?;
+                let picked = files(self.host.ask(Ask::PickGarminExport, &[])?.0)?;
+                let file = picked.first().ok_or(Fault::Outside(Trouble::Cancelled))?;
+                let inside = export::look(&export::open(&*self.host, file)?)?;
+                return Ok(json!({ "file": file, "inside": inside }));
+            }
+            "garmin_import" => return self.garmin_import(args),
+            "garmin_connect" => {
+                #[derive(Deserialize)]
+                struct A {
+                    key: String,
+                    /// The day on which the key ends, when the person knows it.
+                    ends: String,
+                    today: String,
+                }
+                let mut a: A = from(args)?;
+                let today = updates::day(&a.today)?;
+                if !a.ends.is_empty() {
+                    updates::day(&a.ends)?;
+                }
+                self.with(|_| Ok(()))?;
+                let kept = self.host.ask(Ask::KeepGarminKey, a.key.trim().as_bytes());
+                a.key.zeroize();
+                kept?;
+                self.with(|s| {
+                    sync::connected(&s.db, &a.ends, today)?;
+                    note_event(&s.db, "garmin_connected")
+                })?;
+            }
+            "garmin_disconnect" => {
+                self.with(|_| Ok(()))?;
+                self.host.ask(Ask::ForgetGarminKey, &[])?;
+                self.with(|s| {
+                    sync::disconnected(&s.db)?;
+                    note_event(&s.db, "garmin_disconnected")
+                })?;
+            }
+            "garmin_sync" => return self.garmin_sync(args),
+            "garmin_again" => self.with(|s| sync::again(&s.db))?,
+            "garmin_remove" => self.with(|s| {
+                garmin::remove(&mut s.db)?;
+                note_event(&s.db, "garmin_removed")
+            })?,
+            _ => return Err(Fault::Invalid),
+        }
+        self.with(|s| garmin::status(&s.db))
+    }
+
+    /// Reads one file of the export, so that the window can show how far it is and
+    /// a break in between costs nothing.
+    fn garmin_import(&self, args: Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct A {
+            file: Found,
+            number: usize,
+        }
+        let a: A = from(args)?;
+        self.with(|_| Ok(()))?;
+        let mut zip = export::open(&*self.host, &a.file)?;
+        let step = export::read_one(&mut zip, a.number, a.file.changed, |job| {
+            self.with(|s| job(&mut s.db))
+        })?;
+        if step.is_none() {
+            self.with(|s| note_event(&s.db, "garmin_imported"))?;
+        }
+        to(step)
+    }
+
+    /// One order for the connector. The window repeats it until nothing is left.
+    fn garmin_sync(&self, args: Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct A {
+            today: String,
+            /// Empty in the first step, then what that step answered.
+            began: Option<String>,
+        }
+        let a: A = from(args)?;
+        let today = updates::day(&a.today)?;
+        let _visit = self
+            .visit
+            .try_lock()
+            .map_err(|_| Fault::Outside(Trouble::GarminBusy))?;
+        let plan = self.with(|s| sync::plan(&s.db, a.began, today))?;
+        let answer = if plan.wants.is_empty() {
+            Ok((vec![], None))
+        } else {
+            // The archive stays free while Garmin answers.
+            let wants = plan.wants.clone();
+            match self.host.ask(Ask::Garmin { wants }, &[]) {
+                Ok((Answer::Garmin { stopped }, parts)) => {
+                    Ok((serde_json::from_slice::<Vec<Part>>(&parts)?, stopped))
+                }
+                Ok(_) => Err(Trouble::Failed),
+                Err(trouble) => Err(trouble),
+            }
+        };
+        let (parts, stopped) = answer.unwrap_or_else(|t| (vec![], Some(t)));
+        self.with(|s| {
+            let (kept, stopped) = sync::take(&mut s.db, &plan, &parts, stopped, today)?;
+            // Without an answer there would be no end.
+            let stopped = stopped
+                .or((parts.is_empty() && !plan.wants.is_empty()).then_some(Trouble::OddAnswer));
+            let left = sync::plan(&s.db, Some(plan.began.clone()), today)?.left;
+            sync::finish(&s.db, left, stopped)?;
+            Ok(json!({ "began": plan.began, "left": left, "kept": kept, "stopped": stopped }))
+        })
+    }
+
     // ---------- copies ----------
 
     fn place(&self, args: Value) -> Result<Place> {
@@ -1325,7 +1487,9 @@ impl Salus {
                 && vault::names(&s.db, false)?
                     .iter()
                     .any(|n| n.current.as_ref() != Some(&n.name));
-            Ok(json!({ "backup": backup, "vault": vault, "import": ready(Place::Import) }))
+            Ok(json!({
+                "backup": backup, "vault": vault, "import": ready(Place::Import), "garmin": sync::is_due(&s.db)?,
+            }))
         })
     }
 
@@ -1364,6 +1528,7 @@ impl Salus {
                     "filled_at": setting(&s.db, "vault_filled_at")?,
                     "waiting": count("SELECT count(*) FROM document WHERE vault_name IS NULL AND filed_at IS NOT NULL")?,
                 },
+                "garmin": sync::state(&s.db)?,
                 "recent": recent,
                 "years": years.into_iter().map(|(year, count)| json!({ "year": year, "count": count })).collect::<Vec<_>>(),
                 "visits": people::visits(&s.db)?.into_iter().take(5).collect::<Vec<_>>(),
@@ -1412,6 +1577,9 @@ impl Salus {
                 .value
                 .parse::<u64>()
                 .is_ok_and(|n| (30..=1800).contains(&n)),
+            "garmin_hours" => a.value.parse().is_ok_and(|h| sync::HOURS.contains(&h)),
+            "garmin_recheck_days" => a.value.parse().is_ok_and(|d| sync::RECHECK.contains(&d)),
+            "garmin_from" => a.value.as_str() >= "2000-01-01" && updates::day(&a.value).is_ok(),
             "your_name" => a.value.chars().count() <= 100 && !a.value.contains('\n'),
             "update_template" if a.value.trim().is_empty() => {
                 return self.with(|s| {
@@ -1479,6 +1647,9 @@ fn report(db: &Connection, about: &About) -> Result<String> {
         ("Visits", "visit"),
         ("Updates", "message"),
         ("Backups", "backup"),
+        ("Garmin files", "record"),
+        ("Garmin values", "reading"),
+        ("Garmin sessions", "session"),
     ] {
         let count: i64 =
             db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))?;
@@ -1497,6 +1668,13 @@ fn report(db: &Connection, about: &About) -> Result<String> {
             );
         }
     }
+    let garmin = match setting(db, "garmin_trouble")? {
+        _ if setting(db, "garmin_connected_at")?.is_none() => "no".into(),
+        // One of the fixed codes.
+        Some(trouble) => format!("yes, stopped with {trouble}"),
+        None => "yes".to_string(),
+    };
+    out += &format!("Garmin connected: {garmin}\n");
     out += "Last events (UTC)\n";
     let mut query = db.prepare("SELECT at, code FROM event ORDER BY id DESC LIMIT 50")?;
     let mut rows = query.query([])?;

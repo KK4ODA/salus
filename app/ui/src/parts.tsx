@@ -10,10 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import { call, Fault, type Line } from "./api";
+import type { GarminWork } from "./garmin";
 import { explain } from "./words";
 
 export type Where =
-  | { page: "dashboard" | "archive" | "privacy" }
+  | { page: "dashboard" | "archive" | "privacy" | "trends" | "garmin" }
   | { page: "inbox"; id?: number }
   | { page: "library"; id?: number; at?: number; find?: string; year?: string }
   | { page: "people"; id?: number }
@@ -31,6 +32,7 @@ interface Shell {
   changed(): void;
   importFiles(): void;
   importing: string | null;
+  garmin: GarminWork;
 }
 export const ShellContext = createContext<Shell | null>(null);
 export const useShell = () => useContext(ShellContext)!;
