@@ -61,8 +61,14 @@ fn fills_locks_and_survives_crashes() {
     fs::create_dir_all(&folder).unwrap();
     (0..5).for_each(|i| add(&folder, &format!("{i}.pdf"), &content(i)).unwrap());
     let began = Instant::now();
-    assert!(vault.lock(WAIT).unwrap(), "did not lock");
-    println!("locked in {:.1} s", began.elapsed().as_secs_f32());
+    let locked = vault.lock(WAIT).unwrap();
+    println!(
+        "locked: {locked}, {:.1} s, program ended: {}",
+        began.elapsed().as_secs_f32(),
+        vault.ended()
+    );
+    assert!(locked);
+    vault.kill().unwrap();
     assert!(!folder.exists());
 
     let mut finished = 5;

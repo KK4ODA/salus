@@ -4,23 +4,63 @@
 use std::{
     fs::{self, File},
     io::{self, Write},
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-use windows::Win32::System::{
-    Console::{
-        AttachConsole, FreeConsole, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler, CTRL_C_EVENT,
+use windows::Win32::{
+    Foundation::{CloseHandle, HANDLE},
+    System::{
+        Console::{
+            AttachConsole, FreeConsole, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler,
+            CTRL_C_EVENT,
+        },
+        JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+            SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        },
+        Threading::CREATE_NO_WINDOW,
     },
-    Threading::CREATE_NO_WINDOW,
 };
 
 const MOUNTER: &str = "org.cryptomator.frontend.fuse.mount.WinFspMountProvider";
 
 pub struct OpenVault {
+    /// Windows ends everything in this group when Salus ends, even in a crash,
+    /// so the vault cannot stay open without Salus.
+    group: Group,
     program: Child,
     drive: PathBuf,
+}
+
+struct Group(HANDLE);
+
+impl Group {
+    fn around(program: &Child) -> windows::core::Result<Self> {
+        unsafe {
+            let group = Group(CreateJobObjectW(None, None)?);
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                group.0,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                size_of_val(&limits) as u32,
+            )?;
+            AssignProcessToJobObject(group.0, HANDLE(program.as_raw_handle()))?;
+            Ok(group)
+        }
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
 }
 
 impl OpenVault {
@@ -34,6 +74,7 @@ impl OpenVault {
             // Its own hidden console, so that a later Ctrl+C reaches nothing else.
             .creation_flags(CREATE_NO_WINDOW.0)
             .spawn()?;
+        let group = Group::around(&program)?;
         writeln!(program.stdin.take().expect("piped"), "{password}")?;
         let mut open = OpenVault {
             program,
@@ -70,7 +111,7 @@ impl OpenVault {
         }
         let began = Instant::now();
         while began.elapsed() < wait {
-            if self.program.try_wait()?.is_some() && !self.drive.exists() {
+            if !self.drive.exists() {
                 return Ok(true);
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -78,8 +119,12 @@ impl OpenVault {
         Ok(false)
     }
 
+    pub fn ended(&mut self) -> bool {
+        matches!(self.program.try_wait(), Ok(Some(_)))
+    }
+
     pub fn kill(&mut self) -> io::Result<()> {
-        self.program.kill()?;
+        unsafe { TerminateJobObject(self.group.0, 1)? };
         self.program.wait().map(drop)
     }
 }

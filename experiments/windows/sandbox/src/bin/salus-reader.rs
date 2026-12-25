@@ -90,6 +90,17 @@ mod attack {
         },
     };
 
+    /// Sending reports success even when Windows drops the packet, so this waits
+    /// for an answer.
+    fn ask_name_server() -> bool {
+        let question = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01";
+        let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
+            return false;
+        };
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(4)));
+        socket.send_to(question, "1.1.1.1:53").is_ok() && socket.recv(&mut [0; 512]).is_ok()
+    }
+
     /// Arguments: the user's private file, its folder, this program's parent,
     /// and a port that listens on this machine.
     pub fn main(args: &[String]) {
@@ -127,10 +138,7 @@ mod attack {
                 "connect to this computer",
                 connect(&format!("127.0.0.1:{port}")),
             ),
-            (
-                "send a UDP packet",
-                UdpSocket::bind("0.0.0.0:0").is_ok_and(|s| s.send_to(b"x", "1.1.1.1:53").is_ok()),
-            ),
+            ("get an answer to a UDP packet", ask_name_server()),
             (
                 "start another program",
                 std::process::Command::new("C:\\Windows\\System32\\cmd.exe")

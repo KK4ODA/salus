@@ -1,9 +1,17 @@
 # Installs, uses and removes the test build the way a person would.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Pictures)
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Pictures,
+  [Parameter(Mandatory)][string]$Launcher)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $script:failed = 0
+# The installer uses plain Windows controls, which are read and clicked directly.
+Add-Type -Namespace Salus -Name Control -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr size, System.Text.StringBuilder text);
+[DllImport("user32.dll")]
+public static extern bool PostMessageW(IntPtr window, uint message, IntPtr a, IntPtr b);
+'@
 
 function Check($What, $Ok) {
   Write-Host ("{0}  {1}" -f $(if ($Ok) { 'pass' } else { 'FAIL' }), $What)
@@ -28,14 +36,20 @@ function Find($Property, $Value, $Seconds = 30, $In = $A::RootElement, $Scope = 
 function Names($In) {
   $In.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
     $_.Current.Name
-    $value = $null
-    if ($_.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$value)) {
-      $value.DocumentRange.GetText(-1)
+    if ($_.Current.NativeWindowHandle) {
+      $text = [Text.StringBuilder]::new(100000)
+      [Salus.Control]::SendMessageW($_.Current.NativeWindowHandle, 0x000D, $text.Capacity, $text) | Out-Null
+      $text.ToString()
     }
   }
 }
 function Press($Element) {
-  $Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $pattern = $null
+  if ($Element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+    $pattern.Invoke()
+  } else {
+    [Salus.Control]::PostMessageW($Element.Current.NativeWindowHandle, 0x00F5, 0, 0) | Out-Null
+  }
 }
 
 Check 'the installer is signed and unchanged' ((Get-AuthenticodeSignature $Setup).Status -eq 'Valid')
@@ -64,29 +78,38 @@ $rule = & $rules
 Check 'installing twice leaves one firewall rule' ($rule.Count -eq 1)
 Check 'the rule blocks this program' ($rule[0].Action -eq 'Block' -and ($rule[0] | Get-NetFirewallApplicationFilter).Program -eq $program)
 
-$process = Start-Process $program -PassThru
-$window = Find $A::ProcessIdProperty $process.Id -Scope Children
-$box = Find $A::ControlTypeProperty ([Windows.Automation.ControlType]::CheckBox) -In $window
-Start-Sleep 1
-Picture 'first-run'
-$next = Find $A::NameProperty 'Continue' -In $window
-Check 'the first run shows the whole disclaimer' (((Names $window) -join "`n") -match 'autonomous clinical decision-support system')
-Check 'Continue is off before agreeing' (-not $next.Current.IsEnabled)
-$box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
-Start-Sleep 1
-Check 'Continue is on after agreeing' ($next.Current.IsEnabled)
-Press $next
-Check 'Salus opens after agreeing' ($null -ne (Find $A::NameProperty 'Your archive is empty' -In $window))
-$saved = "$env:APPDATA\io.github.kk4oda.salus.experiment\disclaimer-accepted.json"
-Get-Content $saved | Write-Host
-Stop-Process -Id $process.Id
+# Answers the first run, then opens Salus again.
+function Test-FirstRun($Name, $Start) {
+  $process = & $Start
+  $window = Find $A::NameProperty 'Salus' -Scope Children
+  $box = Find $A::ControlTypeProperty ([Windows.Automation.ControlType]::CheckBox) -In $window
+  Start-Sleep 1
+  Picture "$Name-first-run"
+  $next = Find $A::NameProperty 'Continue' -In $window
+  Check "$Name`: the first run shows the whole disclaimer" (((Names $window) -join "`n") -match 'autonomous clinical decision-support system')
+  Check "$Name`: Continue is off before agreeing" (-not $next.Current.IsEnabled)
+  $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+  Start-Sleep 1
+  Check "$Name`: Continue is on after agreeing" ($next.Current.IsEnabled)
+  Press $next
+  Check "$Name`: Salus opens after agreeing" ($null -ne (Find $A::NameProperty 'Your archive is empty' -In $window))
+  Get-Process salus-shell | Stop-Process
+  Start-Sleep 2
 
-$process = Start-Process $program -PassThru
-$window = Find $A::ProcessIdProperty $process.Id -Scope Children
-Check 'the second run does not ask again' ($null -ne (Find $A::NameProperty 'Your archive is empty' -In $window))
-Picture 'second-run'
-Stop-Process -Id $process.Id
-Start-Sleep 2
+  $process = & $Start
+  $window = Find $A::NameProperty 'Salus' -Scope Children
+  Check "$Name`: the second run does not ask again" ($null -ne (Find $A::NameProperty 'Your archive is empty' -In $window))
+  Picture "$Name-second-run"
+  Get-Process salus-shell | Stop-Process
+  Start-Sleep 2
+}
+Test-FirstRun 'open' { Start-Process $program -PassThru }
+$container = 'Salus.Experiment.Installed'
+Test-FirstRun 'container' {
+  Start-Process $Launcher -ArgumentList '--container', $container, '120', "`"$program`"" -PassThru -WindowStyle Hidden
+}
+Get-ChildItem $env:APPDATA, "$env:LOCALAPPDATA\Packages" -Recurse -Filter disclaimer-accepted.json -ErrorAction SilentlyContinue |
+  ForEach-Object { Write-Host $_.FullName; Get-Content $_.FullName | Write-Host }
 
 Start-Process "$folder\uninstall.exe" '/S' -Wait
 Start-Sleep 5

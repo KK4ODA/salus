@@ -82,7 +82,8 @@ jobs:
       - name: Install, use and remove it
         run: |
           $setup = Get-Item target/release/bundle/nsis/*-setup.exe
-          ./installer.ps1 -Setup $setup.FullName -Pictures "$env:RUNNER_TEMP\pictures"
+          cargo build --release -p salus-sandbox
+          ./installer.ps1 -Setup $setup.FullName -Pictures "$env:RUNNER_TEMP\pictures" -Launcher (Resolve-Path target/release/salus-launch.exe).Path
       - uses: actions/upload-artifact@v4
         if: always()
         with:
