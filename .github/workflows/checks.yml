@@ -98,13 +98,19 @@ jobs:
           javac -cp 'lib/*' -d out NewVault.java
           java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault" made-up-password
           java -cp 'out;lib/*' NewVault "$env:RUNNER_TEMP/vault-app" made-up-password
+      - name: Show how Cryptomator refuses a password
+        run: |
+          'not the password' | & $env:CRYPTOMATOR_CLI unlock --password:stdin --mounter=org.cryptomator.frontend.fuse.mount.WinFspMountProvider --mountPoint=X:\ "$env:RUNNER_TEMP\vault" 2>&1 | Select-Object -First 25
+          exit 0
       - name: Open, fill and lock a real vault
         env:
           TEST_VAULT: ${{ runner.temp }}\vault
         run: cargo test -p salus-helper --test cryptomator -- --nocapture
       - name: Build the installer
+        if: success() || failure()
         run: ./app/build.ps1
       - name: Install Salus and use it
+        if: success() || failure()
         env:
           TEST_VAULT: ${{ runner.temp }}\vault-app
         run: ./tests/windows/installed.ps1 -Setup (Get-Item target/release/bundle/nsis/*-setup.exe).FullName

@@ -127,8 +127,7 @@ impl OpenVault {
             let wrong = said
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .to_lowercase()
-                .contains("passphrase");
+                .contains("InvalidPassphrase");
             let ended = open.program.try_wait()?.is_some();
             if wrong || ended || began.elapsed() > 3 * PATIENCE {
                 open.kill();

@@ -8,14 +8,12 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/KK4ODA/salus"
 publish = false
 
 [workspace.dependencies]
 salus-link = { path = "crates/link" }
 salus-core = { path = "crates/core" }
 salus-helper = { path = "crates/helper" }
-salus-reader = { path = "crates/reader" }
 salus-sandbox = { path = "crates/sandbox" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
