@@ -149,9 +149,14 @@ impl OpenVault {
     /// Asks Cryptomator to lock, and ends it if it does not.
     pub fn lock(mut self) -> Result<(), Trouble> {
         self.ask_to_lock();
-        self.gone_within(PATIENCE);
-        // Every file that Salus wrote is finished, so this loses nothing. It is
-        // also what happens when another program still has a file open.
+        // The drive goes first, and Cryptomator still writes for a moment after
+        // that. Ending it then would leave the last file empty.
+        let began = Instant::now();
+        while self.program.try_wait()?.is_none() && began.elapsed() < PATIENCE {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // It did not answer. The helper flushes each document to the disk before
+        // it counts as copied, so this loses none.
         self.kill();
         match self.gone_within(PATIENCE) {
             true => Ok(()),

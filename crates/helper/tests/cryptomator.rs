@@ -3,7 +3,7 @@
 
 use salus_helper::{windows::WindowsDesk, Desk};
 use salus_link::Trouble;
-use std::{env, fs, path::PathBuf, sync::Arc, time::Instant};
+use std::{env, fs, io::Write, path::PathBuf, sync::Arc, time::Instant};
 
 const PASSWORD: &str = "made-up-password";
 
@@ -23,7 +23,8 @@ fn opens_fills_and_locks_the_vault() {
     assert_eq!(wrong, Err(Trouble::VaultPassword));
 
     let name = "Salus/2026/2026-11-19 After-visit summary, Dr. Daniel Osei.pdf";
-    for round in 0..3 {
+    const ROUNDS: usize = 12;
+    for round in 0..ROUNDS {
         let began = Instant::now();
         let drive = desk.open_vault(&program, &vault, PASSWORD).unwrap();
         println!(
@@ -31,14 +32,24 @@ fn opens_fills_and_locks_the_vault() {
             drive.display(),
             began.elapsed().as_secs_f32()
         );
-        let file = drive.join(name);
+        // Written like a document, and written without waiting for the disk.
+        let (file, hasty) = (drive.join(name), drive.join("Salus/hasty.txt"));
         if round > 0 {
-            assert_eq!(fs::read_to_string(&file).unwrap(), "made up");
+            let before = format!("made up {}", round - 1);
+            assert_eq!(fs::read_to_string(&file).unwrap(), before);
+            assert_eq!(fs::read_to_string(&hasty).unwrap(), before);
         }
+        let now = format!("made up {round}");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, "made up").unwrap();
+        let part = drive.join(format!("{name}.part"));
+        let mut writing = fs::File::create(&part).unwrap();
+        writing.write_all(now.as_bytes()).unwrap();
+        writing.sync_all().unwrap();
+        drop(writing);
+        fs::rename(&part, &file).unwrap();
+        fs::write(&hasty, &now).unwrap();
         // Another program that still reads a file must not keep the vault open.
-        let held = (round == 2).then(|| fs::File::open(&file).unwrap());
+        let held = (round == ROUNDS - 1).then(|| fs::File::open(&file).unwrap());
         let began = Instant::now();
         desk.lock_vault().unwrap();
         println!("locked in {:.1} s", began.elapsed().as_secs_f32());
