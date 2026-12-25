@@ -92,7 +92,10 @@ function See($Pattern, $Seconds = 40) {
 function Press($Name, $Seconds = 30, $In = $script:window) {
   $button = Find $Name $C::Button -Seconds $Seconds -In $In
   if (-not $button) { Picture 'no-button'; throw "no button $Name" }
-  $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  # Windows calls a button that stays pressed, such as a chart's length, a toggle.
+  $toggle = $null
+  if ($button.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$toggle)) { $toggle.Toggle() }
+  else { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 }
 function Fill($Name, $Text) {
   $field = Find $Name $C::Edit
