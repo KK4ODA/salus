@@ -22,6 +22,11 @@ function Picture($Name) {
   $image = [Drawing.Bitmap]::new($area.Width, $area.Height)
   [Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
   $image.Save("$Pictures\$Name.png")
+  # A small copy in the log, for places that cannot fetch the full pictures.
+  $small = [Drawing.Bitmap]::new($image, 800, [int](800 * $area.Height / $area.Width))
+  $bytes = [IO.MemoryStream]::new()
+  $small.Save($bytes, [Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "PICTURE $Name $([Convert]::ToBase64String($bytes.ToArray()))"
 }
 $A = [Windows.Automation.AutomationElement]
 function Find($Property, $Value, $Seconds = 30, $In = $A::RootElement, $Scope = 'Descendants') {
@@ -85,6 +90,14 @@ function Test-FirstRun($Name, $Start) {
   $box = Find $A::ControlTypeProperty ([Windows.Automation.ControlType]::CheckBox) -In $window
   Start-Sleep 1
   Picture "$Name-first-run"
+  if (-not $box) {
+    Check "$Name`: the first run opens" $false
+    Names $window | Where-Object { $_ } | Write-Host
+    Get-Process salus-shell, msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host
+    Get-ChildItem "$env:LOCALAPPDATA\Packages\salus.experiment.installed*" -Recurse -Depth 5 | Select-Object -First 60 | ForEach-Object { Write-Host $_.FullName }
+    Get-Process salus-shell -ErrorAction SilentlyContinue | Stop-Process
+    return
+  }
   $next = Find $A::NameProperty 'Continue' -In $window
   Check "$Name`: the first run shows the whole disclaimer" (((Names $window) -join "`n") -match 'autonomous clinical decision-support system')
   Check "$Name`: Continue is off before agreeing" (-not $next.Current.IsEnabled)
